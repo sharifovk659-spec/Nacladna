@@ -18,7 +18,7 @@ function invoiceBadge(string $status): array {
 <div class="card">
   <form method="GET" action="/invoices">
     <div class="search-bar" style="margin-bottom:12px;">
-      <span class="search-icon">🔍</span>
+      <span class="search-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
       <input type="text" name="q" value="<?= htmlspecialchars($search ?? '') ?>" placeholder="Номер, клиент или телефон...">
     </div>
     <div class="filter-grid">
@@ -36,7 +36,7 @@ function invoiceBadge(string $status): array {
 
 <?php if (empty($items)): ?>
   <div class="empty-state">
-    <div class="empty-icon">📋</div>
+    <div class="empty-icon"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/></svg></div>
     <div class="empty-text">Накладные пока не найдены</div>
     <a href="/invoices/create" class="btn btn-primary mt-16">Создать накладную</a>
   </div>
@@ -44,7 +44,7 @@ function invoiceBadge(string $status): array {
   <div class="mobile-list">
     <?php foreach ($items as $inv): [$badge, $label] = invoiceBadge((string)$inv['status']); ?>
       <a href="/invoices/<?= (int)$inv['id'] ?>" class="list-item">
-        <div class="list-item-icon">📄</div>
+        <div class="list-item-icon il-doc-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/></svg></div>
         <div class="list-item-body">
           <div class="list-item-title"><?= htmlspecialchars($inv['invoice_number']) ?></div>
           <div class="list-item-sub"><?= htmlspecialchars($inv['client_name'] ?? 'Без клиента') ?> · <?= htmlspecialchars(date('d.m.Y', strtotime($inv['invoice_date']))) ?></div>

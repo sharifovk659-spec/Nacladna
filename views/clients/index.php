@@ -8,7 +8,7 @@ $search = $search ?? '';
 
 <div class="module-toolbar">
   <form method="GET" action="/clients" class="search-bar" style="flex:1; margin-bottom:0;">
-    <span class="search-icon">🔍</span>
+    <span class="search-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
     <input type="text" name="q" value="<?= htmlspecialchars($search) ?>"
            placeholder="Поиск по имени или телефону..." autocomplete="off">
     <?php if ($status !== ''): ?>
@@ -26,7 +26,7 @@ $search = $search ?? '';
 
 <?php if (empty($items)): ?>
 <div class="empty-state">
-  <div class="empty-icon">👥</div>
+  <div class="empty-icon"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="10" cy="7" r="4"/></svg></div>
   <div class="empty-text">Клиентов пока нет</div>
   <div class="empty-sub">Добавьте первого клиента</div>
   <a href="/clients/create" class="btn btn-primary mt-16">Добавить клиента</a>
@@ -36,7 +36,7 @@ $search = $search ?? '';
 <div class="mobile-list">
 <?php foreach ($items as $c): ?>
 <a href="/clients/<?= (int)$c['id'] ?>" class="list-item">
-  <div class="list-item-icon">👤</div>
+  <div class="list-item-icon cl-avatar"><?= htmlspecialchars(mb_strtoupper(mb_substr($c['name'], 0, 1))) ?></div>
   <div class="list-item-body">
     <div class="list-item-title"><?= htmlspecialchars($c['name']) ?></div>
     <div class="list-item-sub">
@@ -107,7 +107,8 @@ $search = $search ?? '';
   background:#f3f4f6; color:#4b5563; text-decoration:none; font-size:13px; font-weight:600;
   min-height:36px;
 }
-.chip.active { background:#dcfce7; color:#166534; }
+.chip.active { background:var(--green-light); color:var(--green-dark); }
+.cl-avatar { background:var(--green-light); color:var(--green-dark); font-weight:800; font-size:16px; display:flex; align-items:center; justify-content:center; }
 .desktop-only { display:none; }
 @media(min-width:768px) {
   .desktop-only { display:block; }

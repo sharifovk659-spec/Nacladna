@@ -88,6 +88,17 @@ class DashboardController
         $stats->execute($params);
         $row = $stats->fetch() ?: [];
 
+        $hasAdvances = (int)$db->query(
+            "SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = 'client_advances'"
+        )->fetchColumn();
+        $totalAdvances = 0.0;
+        if ($hasAdvances) {
+            $advSt = $db->prepare("SELECT COALESCE(SUM(remaining), 0) FROM client_advances WHERE company_id = ? AND status = 'active'");
+            $advSt->execute([$companyId]);
+            $totalAdvances = (float)$advSt->fetchColumn();
+        }
+
         $subSt = $db->prepare(
             "SELECT id, plan, status, trial_start, trial_end, starts_at, ends_at
              FROM subscriptions WHERE company_id = ? ORDER BY id DESC LIMIT 1"
@@ -124,6 +135,7 @@ class DashboardController
                 'total_debt' => (float)($row['total_debt'] ?? 0),
                 'total_cash_in' => (float)($row['total_cash_in'] ?? 0),
                 'total_return_credit' => (float)($row['total_return_credit'] ?? 0),
+                'total_advances' => $totalAdvances,
             ],
         ];
     }
