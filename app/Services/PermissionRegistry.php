@@ -10,7 +10,7 @@ final class PermissionRegistry
         'clients.view', 'clients.create', 'clients.edit', 'clients.delete',
         'products.view', 'products.create', 'products.edit', 'products.delete',
         'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.cancel', 'invoices.delete', 'invoices.print', 'invoices.share',
-        'payments.view', 'payments.create',
+        'payments.view', 'payments.create', 'payments.adjust',
         'debts.view', 'debts.manage',
         'reports.view',
         'settings.view', 'settings.edit',

@@ -161,7 +161,24 @@ class InvoiceQrCodeTest extends TestCase
 
     public function testCancelledInvoiceQrNotPublic(): void
     {
-        $invoice = $this->createPaidInvoice();
+        // SM-01: cancel is allowed only for unpaid invoices (Σ payments = 0).
+        $result = Invoice::create(self::$companyA, self::$userA, [
+            'client_id' => self::$clientA,
+            'invoice_date' => date('Y-m-d'),
+            'discount' => 0,
+            'paid_amount' => 0,
+            'payment_method' => 'cash',
+            'status' => 'unpaid',
+            'items' => [[
+                'product_id' => self::$productA,
+                'quantity' => 1,
+                'unit_price' => 15,
+                'discount' => 0,
+            ]],
+        ]);
+        $invoice = Invoice::findForCompany($result['id'], self::$companyA);
+        $this->assertNotNull($invoice);
+
         $qr = InvoiceQrCode::syncForInvoice((int)$invoice['id'], self::$companyA);
         $uuid = (string)$qr['public_uuid'];
 
@@ -169,6 +186,44 @@ class InvoiceQrCodeTest extends TestCase
         InvoiceQrCode::revokeForInvoice((int)$invoice['id'], self::$companyA);
 
         $this->assertNull(InvoiceQrCode::findPublicByUuid($uuid));
+    }
+
+    public function testCancelPaidInvoiceRefused(): void
+    {
+        $invoice = $this->createPaidInvoice();
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/Отмена невозможна|имеет оплаты/u');
+        Invoice::cancel((int)$invoice['id'], self::$companyA, self::$userA);
+    }
+
+    public function testDraftInvoiceDoesNotDecrementStock(): void
+    {
+        $db = \App\Core\Database::getInstance();
+        $before = (float)$db->query("SELECT stock_quantity FROM products WHERE id = " . (int)self::$productA)->fetchColumn();
+
+        $result = Invoice::create(self::$companyA, self::$userA, [
+            'client_id' => self::$clientA,
+            'invoice_date' => date('Y-m-d'),
+            'discount' => 0,
+            'paid_amount' => 0,
+            'status' => 'draft',
+            'items' => [[
+                'product_id' => self::$productA,
+                'quantity' => 1,
+                'unit_price' => 15,
+                'discount' => 0,
+            ]],
+        ]);
+        $this->assertNotEmpty($result['id']);
+
+        $after = (float)$db->query("SELECT stock_quantity FROM products WHERE id = " . (int)self::$productA)->fetchColumn();
+        $this->assertEqualsWithDelta($before, $after, 0.0001, 'Draft invoice must not decrement stock');
+
+        $inv = Invoice::findForCompany((int)$result['id'], self::$companyA);
+        $this->assertSame('draft', (string)$inv['status']);
+        $this->assertSame('0.00', (string)$inv['paid_amount']);
+        $this->assertSame('0.00', (string)$inv['debt_amount']);
     }
 
     public function testDraftInvoiceHasNoActiveQr(): void

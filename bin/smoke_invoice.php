@@ -8,6 +8,7 @@ declare(strict_types=1);
  */
 
 require dirname(__DIR__) . '/vendor/autoload.php';
+require __DIR__ . "/_e2e_guard.php";
 
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
 $dotenv->safeLoad();

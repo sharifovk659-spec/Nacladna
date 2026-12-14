@@ -1,0 +1,13 @@
+{
+  "name": "savfin-browser-tests",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Headless-browser E2E runner for SAVFIN Wholesale. Uses playwright-core + host-installed Chrome/Edge.",
+  "scripts": {
+    "e2e": "node runner.js"
+  },
+  "dependencies": {
+    "pdf-parse": "^2.4.5",
+    "playwright-core": "1.56.0"
+  }
+}

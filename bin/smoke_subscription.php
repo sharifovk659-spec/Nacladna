@@ -1,5 +1,6 @@
 <?php
 require dirname(__DIR__) . '/vendor/autoload.php';
+require __DIR__ . "/_e2e_guard.php";
 Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
 
 $base = rtrim($_ENV['APP_URL'] ?? '', '/');

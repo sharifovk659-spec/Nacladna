@@ -19,6 +19,17 @@ class Csrf
         return self::generate();
     }
 
+    /**
+     * Force a fresh CSRF token. Called by the auth layer after
+     * session_regenerate_id() so a stale/leaked pre-login token cannot be
+     * replayed inside the newly-authenticated session.
+     */
+    public static function rotate(): string
+    {
+        unset($_SESSION[self::TOKEN_KEY]);
+        return self::generate();
+    }
+
     public static function field(): string
     {
         return '<input type="hidden" name="_csrf_token" value="' . htmlspecialchars(self::token()) . '">';

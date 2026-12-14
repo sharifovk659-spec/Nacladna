@@ -37,6 +37,61 @@ class PdfService
         exit;
     }
 
+    /** Phase 07.5 — Акт сверки (reconciliation) PDF, streamed inline. */
+    public function generateReconciliation(array $recon, array $company): void
+    {
+        $options = new Options();
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('chroot', ROOT_DIR);
+
+        $dompdf = new Dompdf($options);
+        $html = $this->buildReconciliationHtml($recon, $company);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="akt-sverki-' . $recon['client']['id'] . '.pdf"');
+        header('Cache-Control: private, max-age=0, must-revalidate');
+        echo $dompdf->output();
+        exit;
+    }
+
+    private function buildReconciliationHtml(array $recon, array $company): string
+    {
+        $logoDataUri = \App\Models\Company::logoDataUri($company['logo_path'] ?? null);
+        $logo = $logoDataUri ? '<img src="' . htmlspecialchars($logoDataUri, ENT_QUOTES, 'UTF-8') . '" style="height:46px; margin-bottom:6px;">' : '';
+
+        $rows = '';
+        foreach ($recon['entries'] as $e) {
+            $rows .= sprintf(
+                '<tr><td>%s</td><td>%s</td><td>%s</td><td style="text-align:right;">%s</td><td style="text-align:right;">%s</td><td style="text-align:right; font-weight:bold;">%s</td></tr>',
+                htmlspecialchars($e['date']), htmlspecialchars($e['type']), htmlspecialchars($e['doc'] ?? ''),
+                number_format((float)$e['debit'], 2), number_format((float)$e['credit'], 2), number_format((float)$e['balance'], 2)
+            );
+        }
+
+        $client = $recon['client'];
+        return '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+            body{font-family:"DejaVu Sans",sans-serif;font-size:12px;color:#111;}
+            table{width:100%;border-collapse:collapse;margin-top:10px;}
+            th,td{border:1px solid #d1d5db;padding:6px 8px;}
+            th{background:#f3f4f6;text-align:left;}
+            h2{margin:0 0 4px;}
+        </style></head><body>'
+            . $logo
+            . '<h2>Акт сверки взаимных расчётов</h2>'
+            . '<div>' . htmlspecialchars($company['name'] ?? '') . '</div>'
+            . '<div>Клиент: <strong>' . htmlspecialchars($client['name']) . '</strong> ' . htmlspecialchars($client['phone'] ?? '') . '</div>'
+            . '<div>Период: ' . htmlspecialchars($recon['from']) . ' — ' . htmlspecialchars($recon['to']) . '</div>'
+            . '<table><thead><tr><th>Дата</th><th>Операция</th><th>Документ</th><th style="text-align:right;">Дебет</th><th style="text-align:right;">Кредит</th><th style="text-align:right;">Баланс</th></tr></thead><tbody>'
+            . '<tr><td colspan="5"><strong>Остаток на начало периода</strong></td><td style="text-align:right; font-weight:bold;">' . number_format((float)$recon['opening_balance'], 2) . '</td></tr>'
+            . $rows
+            . '<tr><td colspan="5"><strong>Остаток на конец периода</strong></td><td style="text-align:right; font-weight:bold;">' . number_format((float)$recon['closing_balance'], 2) . '</td></tr>'
+            . '</tbody></table></body></html>';
+    }
+
     private function savePdf(string $content, array $invoice): ?string
     {
         try {

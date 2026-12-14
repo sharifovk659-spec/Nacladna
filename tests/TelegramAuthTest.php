@@ -9,6 +9,15 @@ class TelegramAuthTest extends TestCase
 {
     private string $botToken = '123456:TEST_BOT_TOKEN_FOR_UNIT_TESTS';
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Replay-nonce protection is global; clear between tests so a
+        // deterministic initData can be verified across unit tests.
+        $_ENV['APP_TEST_MODE'] = '1';
+        TelegramAuth::resetNoncesForTests();
+    }
+
     private function buildInitData(array $user, int $authDate, ?string $botToken = null): string
     {
         $token = $botToken ?? $this->botToken;
@@ -73,5 +82,17 @@ class TelegramAuthTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $auth = new TelegramAuth($this->botToken);
         $auth->verify('');
+    }
+
+    public function testReplayRejected(): void
+    {
+        TelegramAuth::resetNoncesForTests();
+        $initData = $this->buildInitData(['id' => 777, 'first_name' => 'N'], time());
+        $auth = new TelegramAuth($this->botToken);
+        $auth->verify($initData);   // first use OK
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('initData replay');
+        $auth->verify($initData);   // second use rejected
     }
 }

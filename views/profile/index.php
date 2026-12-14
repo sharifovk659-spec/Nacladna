@@ -49,6 +49,9 @@
   <a href="/debts" class="list-item" style="box-shadow:none; padding:10px 0;">
     <span>📊 Долги</span><span>→</span>
   </a>
+  <a href="/reports" class="list-item" style="box-shadow:none; padding:10px 0;">
+    <span>📈 Отчёты и сверка</span><span>→</span>
+  </a>
 </div>
 
 <div style="margin-top:8px;">

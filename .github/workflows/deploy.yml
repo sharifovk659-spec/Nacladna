@@ -87,6 +87,13 @@ jobs:
             --exclude='.github/' \
             --exclude='node_modules/' \
             --exclude='tests/' \
+            --exclude='tools/' \
+            --exclude='bin/smoke_*.php' \
+            --exclude='bin/test_*.php' \
+            --exclude='bin/_neg_*.php' \
+            --exclude='.e2e-db-credentials' \
+            --exclude='.env.e2e' \
+            --exclude='.env.test' \
             --exclude='backups/' \
             --exclude='.env' \
             --exclude='storage/logs/' \

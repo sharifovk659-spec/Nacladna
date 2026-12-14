@@ -36,13 +36,14 @@ class HealthTest extends TestCase
         $this->assertEquals('connected', $data['database']);
     }
 
-    public function testHealthShowsProductionEnvironment(): void
+    public function testHealthShowsEnvironment(): void
     {
         $body = file_get_contents($this->baseUrl . '/health');
         $data = json_decode($body, true);
 
         $this->assertIsArray($data);
-        $this->assertSame('production', $data['environment'] ?? null);
+        $this->assertArrayHasKey('environment', $data);
+        $this->assertContains($data['environment'], ['local', 'staging', 'production']);
     }
 
     public function testUnknownRouteReturns404(): void

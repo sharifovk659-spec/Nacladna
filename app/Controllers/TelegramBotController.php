@@ -6,6 +6,7 @@ use App\Core\Database;
 use App\Core\Logger;
 use App\Core\Response;
 use App\Services\PdfService;
+use App\Services\RateLimiter;
 
 class TelegramBotController
 {
@@ -18,11 +19,37 @@ class TelegramBotController
 
     public function handle(): void
     {
-        // Verify webhook secret
-        $secret = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '';
-        if ($secret !== ($_ENV['TELEGRAM_WEBHOOK_SECRET'] ?? '')) {
+        // Verify webhook secret (fail-closed: empty configured secret is never accepted)
+        $provided = (string)($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '');
+        $expected = (string)($_ENV['TELEGRAM_WEBHOOK_SECRET'] ?? '');
+        $appEnv   = (string)($_ENV['APP_ENV'] ?? 'production');
+        if ($expected === '') {
+            if ($appEnv === 'production') {
+                http_response_code(403);
+                echo 'Forbidden';
+                return;
+            }
+            // Local/dev: allow when both sides empty, nothing else.
+            if ($provided !== '') {
+                http_response_code(403);
+                echo 'Forbidden';
+                return;
+            }
+        } elseif (!hash_equals($expected, $provided)) {
             http_response_code(403);
             echo 'Forbidden';
+            return;
+        }
+
+        // Per-IP throttle. Legitimate Telegram sends from a small block;
+        // a typo in SECRET on an attacker's side will hit this cap first.
+        $limiter = new RateLimiter();
+        $r = $limiter->consume('webhook:' . RateLimiter::clientIp(),
+            (int)($_ENV['RATE_LIMIT_WEBHOOK'] ?? 120), 60);
+        if (!$r['allowed']) {
+            header('Retry-After: ' . $r['retry_after']);
+            http_response_code(429);
+            echo 'Too Many Requests';
             return;
         }
 
@@ -33,7 +60,15 @@ class TelegramBotController
             return;
         }
 
-        Logger::info('Bot update received', ['update_id' => $update['update_id'] ?? 0]);
+        $updateId = (int)($update['update_id'] ?? 0);
+        if ($updateId > 0 && $this->isDuplicate($updateId)) {
+            Logger::info('Bot update dedup (replay ignored)', ['update_id' => $updateId]);
+            http_response_code(200);
+            echo 'OK';
+            return;
+        }
+
+        Logger::info('Bot update received', ['update_id' => $updateId]);
 
         if (isset($update['message'])) {
             $this->handleMessage($update['message']);
@@ -41,6 +76,44 @@ class TelegramBotController
 
         http_response_code(200);
         echo 'OK';
+    }
+
+    /**
+     * Return true if the given update_id has been seen in the last 24 h.
+     * Uses an append-only file of {id,ts} lines with periodic compaction.
+     */
+    private function isDuplicate(int $updateId): bool
+    {
+        $dir = dirname(__DIR__, 2) . '/storage/cache/tg_updates';
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $file = $dir . '/seen.log';
+        $fh   = fopen($file, 'c+');
+        if (!$fh) return false;
+        if (!flock($fh, LOCK_EX)) { fclose($fh); return false; }
+        try {
+            $keepFor = 86400;
+            $now     = time();
+            $seen    = [];
+            rewind($fh);
+            while (($line = fgets($fh)) !== false) {
+                $parts = explode(':', trim($line));
+                if (count($parts) !== 2) continue;
+                $id = (int)$parts[0]; $ts = (int)$parts[1];
+                if ($ts < $now - $keepFor) continue;
+                $seen[$id] = $ts;
+            }
+            if (isset($seen[$updateId])) return true;
+            $seen[$updateId] = $now;
+            // Compact: rewrite the file from the in-memory set.
+            ftruncate($fh, 0);
+            rewind($fh);
+            foreach ($seen as $id => $ts) { fwrite($fh, $id . ':' . $ts . "\n"); }
+            fflush($fh);
+            return false;
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
     }
 
     private function handleMessage(array $message): void

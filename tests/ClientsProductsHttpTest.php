@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 class ClientsProductsHttpTest extends TestCase
 {
-    private string $baseUrl = 'http://127.0.0.1:8000';
+    private string $baseUrl = 'http://localhost:8000';
 
     private function reachable(): bool
     {

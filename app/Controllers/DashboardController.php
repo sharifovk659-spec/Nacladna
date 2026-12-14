@@ -49,6 +49,29 @@ class DashboardController
     {
         $db = Database::getInstance();
 
+        // total_paid = debt-adjustment total on invoices (includes return credit).
+        // total_cash_in = real money received = Σ payments.amount excluding synthetic
+        //   `source='return_credit'` rows. Reports that need "real income" use this one.
+        // `payments.source` is a Phase 07.2 column; we probe for it so the main DB
+        // (which doesn't carry 027b yet) keeps working.
+        $hasSource = (int)$db->query(
+            "SELECT COUNT(*) FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'payments' AND column_name = 'source'"
+        )->fetchColumn();
+        $cashInSql = $hasSource
+            ? "(SELECT COALESCE(SUM(p.amount), 0)
+                 FROM payments p JOIN invoices i ON i.id = p.invoice_id
+                 WHERE p.company_id = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'
+                   AND p.source NOT IN ('return_credit','advance_use'))"
+            : "(SELECT COALESCE(SUM(p.amount), 0)
+                 FROM payments p JOIN invoices i ON i.id = p.invoice_id
+                 WHERE p.company_id = ? AND i.deleted_at IS NULL AND i.status != 'cancelled')";
+        $returnCreditSql = $hasSource
+            ? "(SELECT COALESCE(SUM(p.amount), 0)
+                 FROM payments p JOIN invoices i ON i.id = p.invoice_id
+                 WHERE p.company_id = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'
+                   AND p.source = 'return_credit')"
+            : "0";
         $stats = $db->prepare(
             "SELECT
                (SELECT COUNT(*) FROM invoices WHERE company_id = ? AND deleted_at IS NULL AND status != 'cancelled') AS invoice_count,
@@ -56,9 +79,13 @@ class DashboardController
                (SELECT COUNT(*) FROM products WHERE company_id = ? AND status = 'active') AS product_count,
                (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE company_id = ? AND deleted_at IS NULL AND status != 'cancelled') AS total_sales,
                (SELECT COALESCE(SUM(paid_amount), 0) FROM invoices WHERE company_id = ? AND deleted_at IS NULL AND status != 'cancelled') AS total_paid,
-               (SELECT COALESCE(SUM(debt_amount), 0) FROM invoices WHERE company_id = ? AND deleted_at IS NULL AND status IN ('unpaid', 'partial')) AS total_debt"
+               (SELECT COALESCE(SUM(debt_amount), 0) FROM invoices WHERE company_id = ? AND deleted_at IS NULL AND status IN ('unpaid', 'partial')) AS total_debt,
+               {$cashInSql} AS total_cash_in,
+               {$returnCreditSql} AS total_return_credit"
         );
-        $stats->execute([$companyId, $companyId, $companyId, $companyId, $companyId, $companyId]);
+        $params = [$companyId, $companyId, $companyId, $companyId, $companyId, $companyId, $companyId];
+        if ($hasSource) { $params[] = $companyId; } // return_credit subquery param
+        $stats->execute($params);
         $row = $stats->fetch() ?: [];
 
         $subSt = $db->prepare(
@@ -95,6 +122,8 @@ class DashboardController
                 'total_sales' => (float)($row['total_sales'] ?? 0),
                 'total_paid' => (float)($row['total_paid'] ?? 0),
                 'total_debt' => (float)($row['total_debt'] ?? 0),
+                'total_cash_in' => (float)($row['total_cash_in'] ?? 0),
+                'total_return_credit' => (float)($row['total_return_credit'] ?? 0),
             ],
         ];
     }

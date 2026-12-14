@@ -9,6 +9,9 @@ use App\Middleware\CompanyMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Middleware\SubscriptionMiddleware;
 use App\Services\ActivityLogger;
+use App\Services\PaymentException;
+use App\Services\PaymentService;
+use App\Services\RateLimiter;
 
 class DebtController
 {
@@ -87,6 +90,19 @@ class DebtController
             $totalDebt += (float)$inv['debt_amount'];
         }
 
+        // Phase 07.4 UI — advance balance + active advances for the allocate control.
+        $advanceBalance = '0.00';
+        $activeAdvances = [];
+        try {
+            $advanceBalance = \App\Services\AdvanceService::balanceForClient($companyId, (int)$clientId);
+            $activeAdvances = array_values(array_filter(
+                \App\Services\AdvanceService::listForClient($companyId, (int)$clientId),
+                static fn($a) => $a['status'] === 'active'
+            ));
+        } catch (\Throwable $e) {
+            // advances tables may be missing on main DB.
+        }
+
         $error = $_SESSION['debt_error'] ?? null;
         unset($_SESSION['debt_error']);
         $flash = $_SESSION['flash_success'] ?? null;
@@ -109,71 +125,134 @@ class DebtController
 
         $companyId = CompanyMiddleware::companyId();
         $userId    = $_SESSION['user_id'];
-        $db        = Database::getInstance();
+
+        // Per-user cap. Idempotency is preserved: a replay with the same key
+        // that squeezes through will get the same payment_id back from the
+        // service; a replay that hits the cap simply retries later and the
+        // UNIQUE (company_id, idempotency_key) index still forbids a double
+        // debit. Limit is well above legitimate wholesale throughput.
+        (new RateLimiter())->enforce(
+            "payment_create:{$companyId}:{$userId}",
+            (int)($_ENV['RATE_LIMIT_PAYMENT_CREATE'] ?? 120), 60,
+            'Слишком много платежей за минуту.'
+        );
 
         $invoiceId = (int)($_POST['invoice_id'] ?? 0);
-        $amount    = (float)($_POST['amount'] ?? 0);
-        $method    = $_POST['payment_method'] ?? 'cash';
-        $allowedMethods = ['cash', 'card', 'bank', 'transfer', 'other'];
-        if (!in_array($method, $allowedMethods)) $method = 'cash';
+        $amount    = (string)($_POST['amount'] ?? '0');
+        $method    = (string)($_POST['payment_method'] ?? 'cash');
+        $idemKey   = isset($_POST['idempotency_key']) && $_POST['idempotency_key'] !== ''
+            ? (string)$_POST['idempotency_key']
+            : null;
 
-        if ($amount <= 0) {
-            $_SESSION['debt_error'] = 'Сумма должна быть больше 0.';
-            Response::redirect('/debts/' . ($_POST['client_id'] ?? 0));
-        }
-
-        // Verify invoice belongs to company
-        $invoice = $db->prepare(
-            "SELECT * FROM invoices
-             WHERE id=? AND company_id=? AND deleted_at IS NULL AND status IN ('unpaid', 'partial')
-             LIMIT 1"
-        );
-        $invoice->execute([$invoiceId, $companyId]);
-        $invoice = $invoice->fetch();
+        // Never trust client_id from POST — derive it from the authed invoice
+        // record so a cross-tenant attacker cannot even cause a redirect to a
+        // client_id of another company.
+        $invoice   = \App\Models\Invoice::findForCompany($invoiceId, $companyId);
+        $clientId  = $invoice ? (int)$invoice['client_id'] : 0;
         if (!$invoice) {
             $_SESSION['debt_error'] = 'Накладная не найдена.';
             Response::redirect('/debts');
+            return;
         }
 
-        // Prevent overpayment
-        $maxPay = (float)$invoice['debt_amount'];
-        if ($amount > $maxPay) {
-            $_SESSION['debt_error'] = 'Сумма превышает долг по накладной (' . number_format($maxPay, 2) . ' с.).';
-            Response::redirect('/debts/' . ($invoice['client_id'] ?? 0));
-        }
-
-        $db->beginTransaction();
         try {
-            // Create payment
-            $db->prepare(
-                "INSERT INTO payments (company_id, invoice_id, client_id, amount, payment_method, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?)"
-            )->execute([$companyId, $invoiceId, $invoice['client_id'], $amount, $method, $userId]);
-
-            // Update invoice
-            $newPaid = bcadd((string)$invoice['paid_amount'], (string)$amount, 2);
-            $newDebt = bcsub((string)$invoice['total'], $newPaid, 2);
-            $newDebt = max(0, (float)$newDebt);
-
-            $status = match(true) {
-                $newDebt <= 0              => 'paid',
-                (float)$newPaid > 0        => 'partial',
-                default                    => 'unpaid',
-            };
-
-            $db->prepare(
-                "UPDATE invoices SET paid_amount=?, debt_amount=?, payment_status=?, status=?, updated_at=NOW() WHERE id=?"
-            )->execute([$newPaid, $newDebt, $status, $status, $invoiceId]);
-
-            $db->commit();
-            ActivityLogger::log('debt_payment', $companyId, $userId, 'invoice', $invoiceId, ['amount' => $amount]);
-            $_SESSION['flash_success'] = 'Оплата ' . number_format($amount, 2) . ' с. принята.';
+            $result = PaymentService::recordPayment(
+                $companyId,
+                $invoiceId,
+                $amount,
+                $method,
+                (int)$userId,
+                $idemKey
+            );
+            $_SESSION['flash_success'] = 'Оплата ' . number_format((float)$result['amount'], 2) . ' с. принята.';
+        } catch (PaymentException $e) {
+            \App\Core\Logger::error('Debt payment failed: ' . $e->getTag());
+            $_SESSION['debt_error'] = $e->getMessage();
         } catch (\Throwable $e) {
-            $db->rollBack();
-            \App\Core\Logger::error('Debt payment failed: ' . $e->getMessage());
+            \App\Core\Logger::error('Debt payment crash: ' . $e->getMessage());
             $_SESSION['debt_error'] = 'Ошибка при обработке платежа.';
         }
 
-        Response::redirect('/debts/' . ($invoice['client_id'] ?? 0));
+        Response::redirect('/debts/' . $clientId);
+    }
+
+    /**
+     * Phase 07.3 — multi-invoice allocation (FIFO) from a single payment.
+     * JSON POST; returns the batch_id, allocations and leftover (if any).
+     */
+    public function apiApplyMulti(): void
+    {
+        CompanyMiddleware::check();
+        PermissionMiddleware::require('debts.manage');
+        PermissionMiddleware::require('payments.create');
+        SubscriptionMiddleware::requireWrite();
+        Csrf::verifyRequest();
+
+        $companyId = CompanyMiddleware::companyId();
+        $userId    = (int)$_SESSION['user_id'];
+
+        (new RateLimiter())->enforce(
+            "payment_apply:{$companyId}:{$userId}",
+            (int)($_ENV['RATE_LIMIT_PAYMENT_APPLY'] ?? 60), 60,
+            'Слишком много распределений за минуту.'
+        );
+
+        $payload = json_decode((string)file_get_contents('php://input'), true);
+        if (!is_array($payload)) { Response::json(['error' => 'invalid_json'], 400); return; }
+
+        $clientId = (int)($payload['client_id'] ?? 0);
+        $amount   = (string)($payload['amount'] ?? '0');
+        $method   = (string)($payload['payment_method'] ?? 'cash');
+
+        try {
+            $result = PaymentService::applyMulti($companyId, $clientId, $amount, $method, $userId);
+            Response::json($result);
+        } catch (PaymentException $e) {
+            $code = $e->getTag() === PaymentService::ERR_NO_DEBT ? 409 : 422;
+            Response::json(['error' => $e->getTag(), 'message' => $e->getMessage()], $code);
+        } catch (\Throwable $e) {
+            \App\Core\Logger::error('applyMulti failed: ' . $e->getMessage());
+            Response::json(['error' => 'server_error'], 500);
+        }
+    }
+
+    /**
+     * Phase 07.3 — reverse a mistaken cash/card/bank payment. Requires a
+     * written reason; the reversal row carries it so Audit Log can show
+     * «кто, когда, почему». One reversal per original (DB UNIQUE).
+     */
+    public function apiReverse(string $paymentId): void
+    {
+        CompanyMiddleware::check();
+        PermissionMiddleware::require('debts.manage');
+        PermissionMiddleware::require('payments.adjust');
+        SubscriptionMiddleware::requireWrite();
+        Csrf::verifyRequest();
+
+        $companyId = CompanyMiddleware::companyId();
+        $userId    = (int)$_SESSION['user_id'];
+
+        (new RateLimiter())->enforce(
+            "payment_reverse:{$companyId}:{$userId}",
+            (int)($_ENV['RATE_LIMIT_PAYMENT_REVERSE'] ?? 30), 60,
+            'Слишком много сторнирований за минуту.'
+        );
+
+        $payload = json_decode((string)file_get_contents('php://input'), true) ?: [];
+        $reason  = (string)($payload['reason'] ?? '');
+
+        try {
+            $result = PaymentService::reverse($companyId, (int)$paymentId, $reason, $userId);
+            Response::json($result);
+        } catch (PaymentException $e) {
+            $code = 422;
+            if ($e->getTag() === PaymentService::ERR_PAYMENT_NOT_FOUND) { $code = 404; }
+            if ($e->getTag() === PaymentService::ERR_ALREADY_REVERSED)  { $code = 409; }
+            if ($e->getTag() === PaymentService::ERR_UNREVERSIBLE)      { $code = 409; }
+            Response::json(['error' => $e->getTag(), 'message' => $e->getMessage()], $code);
+        } catch (\Throwable $e) {
+            \App\Core\Logger::error('reverse failed: ' . $e->getMessage());
+            Response::json(['error' => 'server_error'], 500);
+        }
     }
 }

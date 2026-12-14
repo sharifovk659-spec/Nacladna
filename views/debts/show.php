@@ -7,6 +7,36 @@
   <div style="font-size:13px; opacity:.85; margin-top:4px;"><?= htmlspecialchars($client['phone'] ?? '') ?></div>
 </div>
 
+<!-- Phase 07.4 — client advance balance + deposit -->
+<div class="card" id="advanceCard" style="margin-bottom:16px;">
+  <div class="card-row">
+    <strong>Аванс клиента</strong>
+    <span id="advanceBalanceVal" class="fw-700 text-green"><?= number_format((float)$advanceBalance, 2) ?> с.</span>
+  </div>
+  <form id="advanceDepositForm" style="display:flex; gap:8px; margin-top:10px;" onsubmit="return submitAdvanceDeposit(event)">
+    <?= \App\Helpers\Csrf::field() ?>
+    <input type="number" step="0.01" min="0.01" id="advDepositAmount" class="form-control" placeholder="Сумма аванса" style="flex:1;">
+    <select id="advDepositMethod" class="form-control" style="flex:0 0 110px;">
+      <option value="cash">Наличные</option>
+      <option value="card">Карта</option>
+      <option value="bank">Банк</option>
+      <option value="transfer">Перевод</option>
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm">Внести</button>
+  </form>
+  <div id="advanceStatus" style="font-size:13px; color:#374151; margin-top:6px;" aria-live="polite"></div>
+  <?php if (!empty($activeAdvances)): ?>
+  <div style="margin-top:10px; font-size:13px;">
+    <?php foreach ($activeAdvances as $a): ?>
+      <div style="display:flex; justify-content:space-between; padding:4px 0; border-top:1px solid #f3f4f6;">
+        <span>Аванс #<?= (int)$a['id'] ?> (<?= date('d.m.Y', strtotime($a['created_at'])) ?>)</span>
+        <span class="fw-700"><?= number_format((float)$a['remaining'], 2) ?> с.</span>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
 <!-- Unpaid invoices -->
 <div class="section-heading">
   <h3>Неоплаченные накладные</h3>
@@ -47,9 +77,62 @@
       <button type="submit" class="btn btn-primary btn-sm">Принять</button>
     </div>
   </form>
+  <?php if (!empty($activeAdvances)): ?>
+  <form class="allocate-advance-form" style="display:flex; gap:8px; margin-top:8px;" onsubmit="return submitAllocate(event, <?= (int)$inv['id'] ?>, <?= (int)$activeAdvances[0]['id'] ?>)">
+    <input type="number" step="0.01" min="0.01" max="<?= $inv['debt_amount'] ?>" class="form-control alloc-amount" placeholder="Списать с аванса" style="flex:1;">
+    <button type="submit" class="btn btn-secondary btn-sm">Списать аванс</button>
+  </form>
+  <?php endif; ?>
 </div>
 <?php endforeach; ?>
 <?php endif; ?>
+
+<script>
+async function csrfTok() {
+  const el = document.querySelector('#advanceDepositForm input[name="_csrf_token"]');
+  return el ? el.value : '';
+}
+async function submitAdvanceDeposit(ev) {
+  ev.preventDefault();
+  const amt = document.getElementById('advDepositAmount').value;
+  const method = document.getElementById('advDepositMethod').value;
+  const statusEl = document.getElementById('advanceStatus');
+  if (!amt || Number(amt) <= 0) { statusEl.textContent = 'Укажите сумму.'; return false; }
+  statusEl.textContent = 'Сохраняем...';
+  const token = await csrfTok();
+  try {
+    const r = await fetch('/api/advances', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ client_id: <?= (int)$client['id'] ?>, amount: amt, payment_method: method, idempotency_key: (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now())) }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { statusEl.textContent = data.message || data.error || 'Ошибка'; return false; }
+    statusEl.textContent = 'Аванс внесён: ' + data.remaining + ' с. остаток.';
+    setTimeout(() => window.location.reload(), 700);
+  } catch (e) { statusEl.textContent = 'Сетевая ошибка.'; }
+  return false;
+}
+async function submitAllocate(ev, invoiceId, advanceId) {
+  ev.preventDefault();
+  const form = ev.target;
+  const amtInput = form.querySelector('.alloc-amount');
+  const amt = amtInput.value;
+  if (!amt || Number(amt) <= 0) { return false; }
+  const token = await csrfTok();
+  try {
+    const r = await fetch('/api/advances/' + advanceId + '/allocate', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ invoice_id: invoiceId, amount: amt, idempotency_key: (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now())) }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(data.message || data.error || 'Ошибка списания'); return false; }
+    setTimeout(() => window.location.reload(), 600);
+  } catch (e) { alert('Сетевая ошибка.'); }
+  return false;
+}
+</script>
 
 <!-- Payment history -->
 <?php if (!empty($payments)): ?>

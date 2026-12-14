@@ -120,7 +120,13 @@ class InvoiceQrCode
         );
         $st->execute([$uuid]);
         $row = $st->fetch();
-        return $row ?: null;
+        if (!$row) {
+            return null;
+        }
+        $companyId = (int)($row['company_id'] ?? 0);
+        $row['company_logo_url'] = \App\Models\Company::logoPublicUrl($row['company_logo_path'] ?? null, $companyId);
+        unset($row['company_id'], $row['company_logo_path']);
+        return $row;
     }
 
     /** Strip internal fields from line items for public display. */

@@ -2,6 +2,8 @@
 .env
 .env.local
 .env.production
+.env.dev
+storage/maintenance.flag
 *.pem
 *.key
 id_rsa
@@ -10,6 +12,11 @@ id_rsa.pub
 # Dependencies
 vendor/
 node_modules/
+tools/browser/node_modules/
+tools/browser/.tls/
+tools/browser/screenshots/
+tools/browser/traces/
+tools/browser/reports/
 
 # Runtime / generated
 storage/logs/*
@@ -20,6 +27,8 @@ storage/cache/*
 !storage/cache/.gitkeep
 public/uploads/*
 !public/uploads/.gitkeep
+storage/qrcodes/*
+!storage/qrcodes/.gitkeep
 backups/
 *.sql
 !database/migrations/*.sql
@@ -43,3 +52,7 @@ Thumbs.db
 bin/set-github-secrets.ps1
 bin/remote-deploy.sh
 .env.production.local
+.env.test
+.e2e-db-credentials
+.env.e2e
+tools/browser/_router.log

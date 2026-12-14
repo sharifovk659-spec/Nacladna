@@ -28,10 +28,13 @@ class AdminAuthController
     {
         Csrf::verifyRequest();
 
-        $ip      = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $ip      = RateLimiter::clientIp();
         $limiter = new RateLimiter();
-        if (!$limiter->attempt("admin_login:{$ip}", 5, 120)) {
-            $_SESSION['admin_error'] = 'Слишком много попыток. Подождите 2 минуты.';
+        $r = $limiter->consume("admin_login:{$ip}",
+            (int)($_ENV['RATE_LIMIT_ADMIN_LOGIN'] ?? 5), 120);
+        if (!$r['allowed']) {
+            header('Retry-After: ' . $r['retry_after']);
+            $_SESSION['admin_error'] = 'Слишком много попыток. Повторите через ' . $r['retry_after'] . ' с.';
             Response::redirect('/admin');
         }
 
@@ -50,6 +53,7 @@ class AdminAuthController
 
         $limiter->clear("admin_login:{$ip}");
         session_regenerate_id(true);
+        \App\Helpers\Csrf::rotate();
         $_SESSION['admin_logged_in'] = true;
         $_SESSION['admin_username']  = $username;
         Logger::info('Admin login success', ['username' => $username, 'ip' => $ip]);

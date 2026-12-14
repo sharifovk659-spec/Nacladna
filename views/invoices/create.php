@@ -31,6 +31,7 @@ if (is_array($oldItems) && !empty($oldItems)) {
 }
 $initialClientId = (int)($old['client_id'] ?? ($invoice['client_id'] ?? $preClientId ?? 0));
 $initialDate = (string)($old['invoice_date'] ?? ($invoice['invoice_date'] ?? date('Y-m-d')));
+$initialDue  = (string)($old['due_date'] ?? ($invoice['due_date'] ?? ''));
 $initialDiscount = (float)($old['discount'] ?? ($invoice['discount'] ?? 0));
 $initialPaid = (float)($old['paid_amount'] ?? ($invoice['paid_amount'] ?? 0));
 $initialMethod = (string)($old['payment_method'] ?? 'cash');
@@ -59,6 +60,10 @@ $submitLabel = $isEdit ? 'Сохранить накладную' : 'Создат
       <div class="form-group">
         <label class="form-label">Дата накладной</label>
         <input type="date" id="invoiceDate" class="form-control" value="<?= htmlspecialchars($initialDate) ?>">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Срок оплаты</label>
+        <input type="date" id="dueDate" class="form-control" value="<?= htmlspecialchars($initialDue) ?>">
       </div>
       <div class="search-bar" style="margin-bottom:12px;">
         <span class="search-icon">🔍</span>
@@ -785,6 +790,7 @@ async function finishInvoice() {
     payment_method: methodForSave(),
     notes: document.getElementById('notes').value.trim(),
     invoice_date: document.getElementById('invoiceDate').value,
+    due_date: document.getElementById('dueDate') ? document.getElementById('dueDate').value : '',
     status: statusForSave(),
     idempotency_key: isEditMode ? '' : (window.crypto?.randomUUID ? window.crypto.randomUUID() : String(Date.now())),
   };

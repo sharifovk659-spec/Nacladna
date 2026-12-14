@@ -13,7 +13,9 @@ use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\InvoiceQrCode;
 use App\Services\ActivityLogger;
+use App\Services\InvoiceService;
 use App\Services\PdfService;
+use App\Services\RateLimiter;
 
 class InvoiceController
 {
@@ -92,10 +94,15 @@ class InvoiceController
 
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
+        (new RateLimiter())->enforce(
+            "invoice_create:{$companyId}:{$userId}",
+            (int)($_ENV['RATE_LIMIT_INVOICE_CREATE'] ?? 120), 60,
+            'Слишком много накладных за минуту.'
+        );
         $data = $this->payloadFromRequest();
 
         try {
-            $result = Invoice::create($companyId, $userId, $data);
+            $result = InvoiceService::create($companyId, $userId, $data, 'invoice_created');
         } catch (\Throwable $e) {
             \App\Core\Logger::error('Invoice create failed: ' . $e->getMessage());
             $_SESSION['invoice_error'] = $e->getMessage();
@@ -103,8 +110,6 @@ class InvoiceController
             Response::redirect('/invoices/create');
         }
 
-        ActivityLogger::log('invoice_created', $companyId, $userId, 'invoice', $result['id']);
-        InvoiceQrCode::syncForInvoice((int)$result['id'], $companyId);
         $_SESSION['flash_success'] = 'Накладная ' . ($result['number'] ?? '') . ' создана!';
         Response::redirect('/invoices/' . $result['id']);
     }
@@ -121,7 +126,7 @@ class InvoiceController
         $data = $this->payloadFromRequest();
 
         try {
-            $result = Invoice::update((int)$id, $companyId, $userId, $data);
+            $result = InvoiceService::update((int)$id, $companyId, $userId, $data, 'invoice_updated');
         } catch (\Throwable $e) {
             \App\Core\Logger::error('Invoice update failed: ' . $e->getMessage());
             $_SESSION['invoice_error'] = $e->getMessage();
@@ -129,8 +134,6 @@ class InvoiceController
             Response::redirect('/invoices/' . (int)$id . '/edit');
         }
 
-        ActivityLogger::log('invoice_updated', $companyId, $userId, 'invoice', $result['id']);
-        InvoiceQrCode::syncForInvoice((int)$result['id'], $companyId);
         $_SESSION['flash_success'] = 'Накладная обновлена.';
         Response::redirect('/invoices/' . $result['id']);
     }
@@ -155,6 +158,41 @@ class InvoiceController
             ? InvoiceQrCode::imageDataUri($qr['qr_image_path'] ?? null, (string)$qr['public_url'])
             : null;
         $publicShareUrl = $qr ? (string)$qr['public_url'] : Invoice::shareUrl($invoice);
+        // Phase 07.2 — Returns history + per-line already-returned qty for the form.
+        $returnsHistory = [];
+        $itemsReturned = [];
+        try {
+            $returnsHistory = \App\Services\ReturnService::listForInvoice($companyId, (int)$id);
+            $rowsSt = $db->prepare(
+                "SELECT ri.source_invoice_item_id AS iid, COALESCE(SUM(ri.quantity), 0) AS qty
+                 FROM return_items ri JOIN returns r ON r.id = ri.return_id
+                 WHERE r.company_id = ? AND r.source_invoice_id = ? AND r.status != 'cancelled'
+                 GROUP BY ri.source_invoice_item_id"
+            );
+            $rowsSt->execute([$companyId, (int)$id]);
+            foreach ($rowsSt->fetchAll() as $r) { $itemsReturned[(int)$r['iid']] = (float)$r['qty']; }
+        } catch (\Throwable $e) {
+            // returns tables may be missing on main DB; keep empty arrays.
+        }
+        // Phase 07.4/07.5 UI — advance balance + confirmer candidates for the
+        // return form's overflow strategy (advance / cash_refund).
+        $clientAdvanceBalance = '0.00';
+        $confirmerCandidates = [];
+        try {
+            if (!empty($invoice['client_id'])) {
+                $clientAdvanceBalance = \App\Services\AdvanceService::balanceForClient($companyId, (int)$invoice['client_id']);
+            }
+            $myUserId = (int)($_SESSION['user_id'] ?? 0);
+            foreach (\App\Models\CompanyUser::listForCompany($companyId) as $cu) {
+                if ((int)$cu['user_id'] === $myUserId || $cu['status'] !== 'active') { continue; }
+                $confirmerCandidates[] = [
+                    'user_id' => (int)$cu['user_id'],
+                    'label' => trim((string)($cu['display_name'] ?: trim($cu['first_name'] . ' ' . $cu['last_name']))) ?: ('ID ' . $cu['user_id']),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // advances tables may be missing on main DB; keep safe defaults.
+        }
         $pageTitle = 'Накладная ' . $invoice['invoice_number'];
         ob_start();
         require ROOT_DIR . '/views/invoices/show.php';
@@ -216,8 +254,7 @@ class InvoiceController
             'client_name' => $public['client_name'],
             'client_phone' => $public['client_phone'],
         ];
-        $companyId = (int)($public['company_id'] ?? 0);
-        $companyLogoUrl = \App\Models\Company::logoPublicUrl($public['company_logo_path'] ?? null, $companyId);
+        $companyLogoUrl = (string)($public['company_logo_url'] ?? '');
         $company = [
             'name' => $public['company_name'],
             'phone' => $public['company_phone'],
@@ -243,8 +280,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            $result = Invoice::duplicate((int)$id, $companyId, $userId);
-            ActivityLogger::log('invoice_duplicated', $companyId, $userId, 'invoice', $result['id']);
+            $result = InvoiceService::duplicate((int)$id, $companyId, $userId, 'invoice_duplicated');
             $_SESSION['flash_success'] = 'Накладная дублирована.';
             Response::redirect('/invoices/' . $result['id'] . '/edit');
         } catch (\Throwable $e) {
@@ -263,9 +299,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            Invoice::cancel((int)$id, $companyId, $userId);
-            InvoiceQrCode::revokeForInvoice((int)$id, $companyId);
-            ActivityLogger::log('invoice_cancelled', $companyId, $userId, 'invoice', (int)$id);
+            InvoiceService::cancel((int)$id, $companyId, $userId, 'invoice_cancelled');
             $_SESSION['flash_success'] = 'Накладная отменена.';
         } catch (\Throwable $e) {
             $_SESSION['invoice_error'] = $e->getMessage();
@@ -283,9 +317,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            Invoice::softDelete((int)$id, $companyId, $userId);
-            InvoiceQrCode::revokeForInvoice((int)$id, $companyId);
-            ActivityLogger::log('invoice_deleted', $companyId, $userId, 'invoice', (int)$id);
+            InvoiceService::softDelete((int)$id, $companyId, $userId, 'invoice_deleted');
             $_SESSION['flash_success'] = 'Накладная удалена.';
             Response::redirect('/invoices');
         } catch (\Throwable $e) {
@@ -338,11 +370,14 @@ class InvoiceController
 
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
+        (new RateLimiter())->enforce(
+            "invoice_create:{$companyId}:{$userId}",
+            (int)($_ENV['RATE_LIMIT_INVOICE_CREATE'] ?? 120), 60,
+            'Слишком много накладных за минуту.'
+        );
         try {
             $payload = $this->payloadFromJsonRequest();
-            $result = Invoice::create($companyId, $userId, $payload);
-            ActivityLogger::log('invoice_created_api', $companyId, $userId, 'invoice', $result['id']);
-            InvoiceQrCode::syncForInvoice((int)$result['id'], $companyId);
+            $result = InvoiceService::create($companyId, $userId, $payload, 'invoice_created_api');
             Response::json(['ok' => true] + $result, 201);
         } catch (\Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);
@@ -359,9 +394,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            $result = Invoice::update((int)$id, $companyId, $userId, $this->payloadFromJsonRequest());
-            ActivityLogger::log('invoice_updated_api', $companyId, $userId, 'invoice', $result['id']);
-            InvoiceQrCode::syncForInvoice((int)$result['id'], $companyId);
+            $result = InvoiceService::update((int)$id, $companyId, $userId, $this->payloadFromJsonRequest(), 'invoice_updated_api');
             Response::json(['ok' => true] + $result);
         } catch (\Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);
@@ -378,9 +411,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            Invoice::softDelete((int)$id, $companyId, $userId);
-            InvoiceQrCode::revokeForInvoice((int)$id, $companyId);
-            ActivityLogger::log('invoice_deleted_api', $companyId, $userId, 'invoice', (int)$id);
+            InvoiceService::softDelete((int)$id, $companyId, $userId, 'invoice_deleted_api');
             Response::json(['ok' => true]);
         } catch (\Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);
@@ -397,9 +428,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            Invoice::cancel((int)$id, $companyId, $userId);
-            InvoiceQrCode::revokeForInvoice((int)$id, $companyId);
-            ActivityLogger::log('invoice_cancelled_api', $companyId, $userId, 'invoice', (int)$id);
+            InvoiceService::cancel((int)$id, $companyId, $userId, 'invoice_cancelled_api');
             Response::json(['ok' => true]);
         } catch (\Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);
@@ -416,8 +445,7 @@ class InvoiceController
         $companyId = CompanyMiddleware::companyId();
         $userId = (int)$_SESSION['user_id'];
         try {
-            $result = Invoice::duplicate((int)$id, $companyId, $userId);
-            ActivityLogger::log('invoice_duplicated_api', $companyId, $userId, 'invoice', $result['id']);
+            $result = InvoiceService::duplicate((int)$id, $companyId, $userId, 'invoice_duplicated_api');
             Response::json(['ok' => true] + $result, 201);
         } catch (\Throwable $e) {
             Response::json(['error' => $e->getMessage()], 422);
@@ -503,6 +531,7 @@ class InvoiceController
             'payment_method' => trim((string)($_POST['payment_method'] ?? 'cash')),
             'notes' => trim((string)($_POST['notes'] ?? '')),
             'invoice_date' => trim((string)($_POST['invoice_date'] ?? date('Y-m-d'))),
+            'due_date' => trim((string)($_POST['due_date'] ?? '')),
             'status' => trim((string)($_POST['status'] ?? '')),
             'idempotency_key' => trim((string)($_POST['idempotency_key'] ?? '')),
         ];

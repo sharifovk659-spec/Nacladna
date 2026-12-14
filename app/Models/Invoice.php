@@ -177,17 +177,48 @@ class Invoice
     public static function cancel(int $invoiceId, int $companyId, int $userId): bool
     {
         $db = Database::getInstance();
-        $invoice = self::findForUpdate($invoiceId, $companyId);
-        if (!$invoice) {
-            throw new \RuntimeException('Накладная не найдена.');
-        }
-        if ($invoice['status'] === 'cancelled') {
-            return true;
-        }
-
         $db->beginTransaction();
         try {
-            self::restoreStock($db, $companyId, $invoiceId);
+            $invoice = self::findForUpdateInTx($db, $invoiceId, $companyId);
+            if (!$invoice) {
+                $db->rollBack();
+                throw new \RuntimeException('Накладная не найдена.');
+            }
+            if ($invoice['status'] === 'cancelled') {
+                $db->commit();
+                return true;
+            }
+
+            // SM-01: cancel allowed only when Σ REAL MONEY received = 0.
+            // Return credit and reversal rows are ledger adjustments, not cash,
+            // so they are excluded — a fully-returned invoice can still cancel.
+            // We probe for the `source` column so the main DB (where 027b has
+            // not yet landed) keeps the earlier strict rule.
+            $hasSource = (int)$db->query(
+                "SELECT COUNT(*) FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = 'payments' AND column_name = 'source'"
+            )->fetchColumn();
+            if ($hasSource > 0) {
+                $paidSt = $db->prepare(
+                    "SELECT COALESCE(SUM(amount), 0) FROM payments
+                     WHERE invoice_id = ? AND company_id = ? AND source NOT IN ('return_credit','reversal','advance','advance_use')"
+                );
+            } else {
+                $paidSt = $db->prepare(
+                    "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE invoice_id = ? AND company_id = ?"
+                );
+            }
+            $paidSt->execute([$invoiceId, $companyId]);
+            $sumPaid = (float)$paidSt->fetchColumn();
+            if ($sumPaid > 0.0) {
+                $db->rollBack();
+                throw new \RuntimeException('Отмена невозможна: накладная имеет оплаты. Оформите возврат.');
+            }
+
+            // Only invoices that affected stock need stock restored.
+            if (!in_array($invoice['status'], ['draft', 'cancelled'], true)) {
+                self::restoreStock($db, $companyId, $invoiceId);
+            }
             $db->prepare(
                 "UPDATE invoices
                  SET status = 'cancelled',
@@ -199,9 +230,20 @@ class Invoice
             $db->commit();
             return true;
         } catch (\Throwable $e) {
-            $db->rollBack();
+            if ($db->inTransaction()) { $db->rollBack(); }
             throw $e;
         }
+    }
+
+    private static function findForUpdateInTx(\PDO $db, int $invoiceId, int $companyId): ?array
+    {
+        $st = $db->prepare(
+            "SELECT * FROM invoices
+             WHERE id = ? AND company_id = ? AND deleted_at IS NULL
+             LIMIT 1 FOR UPDATE"
+        );
+        $st->execute([$invoiceId, $companyId]);
+        return $st->fetch() ?: null;
     }
 
     public static function softDelete(int $invoiceId, int $companyId, int $userId): bool
@@ -260,6 +302,7 @@ class Invoice
         $db->beginTransaction();
         try {
             $existing = null;
+            $oldAffectedStock = false;
             if ($isUpdate) {
                 $existing = self::findForUpdate($invoiceId, $companyId);
                 if (!$existing) {
@@ -268,22 +311,26 @@ class Invoice
                 if ($existing['status'] === 'cancelled') {
                     throw new \RuntimeException('Отменённую накладную нельзя редактировать.');
                 }
-                self::restoreStock($db, $companyId, $invoiceId);
+                $oldAffectedStock = !in_array($existing['status'], ['draft', 'cancelled'], true);
+                if ($oldAffectedStock) {
+                    self::restoreStock($db, $companyId, $invoiceId);
+                }
             }
 
             $normalized = self::normalizePayload($db, $companyId, $data, $existing);
             $invoiceNumber = $existing['invoice_number'] ?? self::reserveInvoiceNumber($db, $companyId);
 
+            $hasDueDate = self::hasDueDateColumn($db);
             if ($isUpdate) {
-                $db->prepare(
-                    "UPDATE invoices
-                     SET client_id = ?, invoice_date = ?, subtotal = ?, discount = ?, total = ?,
-                         paid_amount = ?, debt_amount = ?, payment_status = ?, status = ?, notes = ?,
-                         pdf_path = NULL, updated_at = NOW()
-                     WHERE id = ? AND company_id = ? AND deleted_at IS NULL"
-                )->execute([
-                    $normalized['client_id'],
-                    $normalized['invoice_date'],
+                $sqlDue = $hasDueDate ? ", due_date = ?" : '';
+                $sql = "UPDATE invoices
+                        SET client_id = ?, invoice_date = ?{$sqlDue}, subtotal = ?, discount = ?, total = ?,
+                            paid_amount = ?, debt_amount = ?, payment_status = ?, status = ?, notes = ?,
+                            pdf_path = NULL, updated_at = NOW()
+                        WHERE id = ? AND company_id = ? AND deleted_at IS NULL";
+                $args = [$normalized['client_id'], $normalized['invoice_date']];
+                if ($hasDueDate) { $args[] = $normalized['due_date']; }
+                array_push($args,
                     $normalized['subtotal'],
                     $normalized['discount'],
                     $normalized['total'],
@@ -293,8 +340,9 @@ class Invoice
                     $normalized['status'],
                     $normalized['notes'],
                     $invoiceId,
-                    $companyId,
-                ]);
+                    $companyId
+                );
+                $db->prepare($sql)->execute($args);
                 $db->prepare("DELETE FROM invoice_items WHERE invoice_id = ?")->execute([$invoiceId]);
                 // Keep payment history (incl. debt payments). Only append delta if paid increased.
                 self::insertPaymentDeltaIfNeeded(
@@ -306,13 +354,9 @@ class Invoice
                     (float)($existing['paid_amount'] ?? 0)
                 );
             } else {
-                $db->prepare(
-                    "INSERT INTO invoices
-                     (company_id, client_id, created_by, invoice_number, invoice_date,
-                      subtotal, discount, total, paid_amount, debt_amount, payment_status,
-                      notes, status, idempotency_key)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                )->execute([
+                $cols = 'company_id, client_id, created_by, invoice_number, invoice_date, subtotal, discount, total, paid_amount, debt_amount, payment_status, notes, status, idempotency_key';
+                $placeholders = '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+                $args = [
                     $companyId,
                     $normalized['client_id'],
                     $userId,
@@ -327,12 +371,19 @@ class Invoice
                     $normalized['notes'],
                     $normalized['status'],
                     $normalized['idempotency_key'],
-                ]);
+                ];
+                if ($hasDueDate) {
+                    $cols .= ', due_date';
+                    $placeholders .= ', ?';
+                    $args[] = $normalized['due_date'];
+                }
+                $db->prepare("INSERT INTO invoices ({$cols}) VALUES ({$placeholders})")->execute($args);
                 $invoiceId = (int)$db->lastInsertId();
                 self::insertPaymentIfNeeded($db, $companyId, $invoiceId, $normalized, $userId);
             }
 
-            self::insertItemsAndAdjustStock($db, $companyId, $invoiceId, $normalized['items']);
+            $newAffectsStock = !in_array($normalized['status'], ['draft', 'cancelled'], true);
+            self::insertItemsAndAdjustStock($db, $companyId, $invoiceId, $normalized['items'], $newAffectsStock);
 
             $db->commit();
             return ['id' => $invoiceId, 'number' => $invoiceNumber, 'duplicate' => false];
@@ -358,6 +409,18 @@ class Invoice
         $invoiceDate = trim((string)($data['invoice_date'] ?? date('Y-m-d')));
         if (!self::isValidDate($invoiceDate)) {
             throw new \RuntimeException('Некорректная дата накладной.');
+        }
+
+        $dueDateRaw = trim((string)($data['due_date'] ?? ''));
+        $dueDate = null;
+        if ($dueDateRaw !== '') {
+            if (!self::isValidDate($dueDateRaw)) {
+                throw new \RuntimeException('Некорректный срок оплаты.');
+            }
+            if ($dueDateRaw < $invoiceDate) {
+                throw new \RuntimeException('Срок оплаты не может быть раньше даты накладной.');
+            }
+            $dueDate = $dueDateRaw;
         }
 
         $requestedStatus = trim((string)($data['status'] ?? ''));
@@ -390,9 +453,16 @@ class Invoice
 
         $statusData = self::resolveStatuses($requestedStatus, $total, $paidAmount, $debtAmount);
 
+        // I-04: draft invoices never carry a pre-paid amount or debt.
+        if ($statusData['status'] === 'draft') {
+            $paidAmount = 0.0;
+            $debtAmount = 0.0;
+        }
+
         return [
             'client_id' => $clientId,
             'invoice_date' => $invoiceDate,
+            'due_date' => $dueDate,
             'items' => $items,
             'subtotal' => $subtotal,
             'discount' => self::decimal($discount),
@@ -462,7 +532,7 @@ class Invoice
         return $items;
     }
 
-    private static function insertItemsAndAdjustStock(\PDO $db, int $companyId, int $invoiceId, array $items): void
+    private static function insertItemsAndAdjustStock(\PDO $db, int $companyId, int $invoiceId, array $items, bool $decrementStock): void
     {
         $insItem = $db->prepare(
             "INSERT INTO invoice_items
@@ -487,6 +557,10 @@ class Invoice
                 $item['line_total'],
             ]);
 
+            // I-04: a draft invoice must not change stock, debt, or reports.
+            if (!$decrementStock) {
+                continue;
+            }
             $updateStock->execute([
                 $item['quantity'],
                 $item['product_id'],
@@ -621,6 +695,27 @@ class Invoice
         }
 
         return ['status' => 'unpaid', 'payment_status' => 'unpaid'];
+    }
+
+    private static ?bool $dueDateColumnCache = null;
+    private static function hasDueDateColumn(\PDO $db): bool
+    {
+        if (self::$dueDateColumnCache !== null) {
+            return self::$dueDateColumnCache;
+        }
+        $st = $db->prepare(
+            "SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'invoices' AND column_name = 'due_date'
+             LIMIT 1"
+        );
+        $st->execute();
+        self::$dueDateColumnCache = (bool)$st->fetchColumn();
+        return self::$dueDateColumnCache;
+    }
+
+    public static function resetSchemaCache(): void
+    {
+        self::$dueDateColumnCache = null;
     }
 
     private static function isValidDate(string $date): bool

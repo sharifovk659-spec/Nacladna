@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 class InvoiceHttpTest extends TestCase
 {
-    private string $baseUrl = 'http://127.0.0.1:8000';
+    private string $baseUrl = 'http://localhost:8000';
 
     private function reachable(): bool
     {
@@ -20,18 +20,24 @@ class InvoiceHttpTest extends TestCase
             $this->markTestSkipped('Local server not running');
         }
 
-        foreach ([
-            '/invoices',
-            '/invoices/create',
-            '/api/invoices',
-            '/api/invoices/1',
-            '/api/invoices/1/share',
-            '/api/invoices/1/cancel',
-        ] as $path) {
-            $ctx = stream_context_create(['http' => ['ignore_errors' => true, 'follow_location' => 0, 'timeout' => 5]]);
+        $cases = [
+            ['GET',  '/invoices'],
+            ['GET',  '/invoices/create'],
+            ['GET',  '/api/invoices'],
+            ['GET',  '/api/invoices/1'],
+            ['GET',  '/api/invoices/1/share'],
+            ['POST', '/api/invoices/1/cancel'],
+        ];
+        foreach ($cases as [$method, $path]) {
+            $opts = ['ignore_errors' => true, 'follow_location' => 0, 'timeout' => 5, 'method' => $method];
+            if ($method === 'POST') {
+                $opts['header']  = "Content-Type: application/json\r\n";
+                $opts['content'] = '{}';
+            }
+            $ctx = stream_context_create(['http' => $opts]);
             @file_get_contents($this->baseUrl . $path, false, $ctx);
             $code = (int)explode(' ', $http_response_header[0])[1];
-            $this->assertContains($code, [302, 303, 401, 405], "Path {$path} should be protected");
+            $this->assertContains($code, [302, 303, 401, 405], "{$method} {$path} should be protected");
         }
     }
 

@@ -3,6 +3,7 @@
  * Production smoke: public invoice QR HTTP endpoint (no auth).
  */
 require dirname(__DIR__) . '/vendor/autoload.php';
+require __DIR__ . "/_e2e_guard.php";
 Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
 
 use App\Core\Database;

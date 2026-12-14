@@ -109,6 +109,79 @@ $id = (int)$invoice['id'];
     <a href="/invoices/<?= $id ?>/print" target="_blank" class="inv-icon-btn" title="Печать">🖨</a>
   </div>
 
+  <?php
+    $returnsHistory = $returnsHistory ?? [];
+    $itemsReturned  = $itemsReturned ?? [];
+    $canReturn = in_array($invoice['status'] ?? '', ['unpaid','partial','paid'], true) && empty($invoice['deleted_at']);
+  ?>
+  <?php if ($canReturn && !empty($items)): ?>
+    <div class="inv-returns" data-returns-section>
+      <div class="inv-returns-head">
+        <h3>Возврат товара</h3>
+        <?php if ($returnsHistory): ?>
+          <span class="inv-returns-count"><?= count($returnsHistory) ?> возврат(а)</span>
+        <?php endif; ?>
+      </div>
+      <form id="returnForm" class="inv-returns-form" onsubmit="return submitReturn(event)" data-invoice-id="<?= $id ?>">
+        <?= \App\Helpers\Csrf::field() ?>
+        <table class="inv-returns-table">
+          <thead><tr><th>Товар</th><th class="num">Продано</th><th class="num">Уже&nbsp;возвращено</th><th class="num">Вернуть, шт.</th><th>Повреждён</th></tr></thead>
+          <tbody>
+            <?php foreach ($items as $it): $iid=(int)$it['id']; $sold=(float)$it['quantity']; $ret=(float)($itemsReturned[$iid] ?? 0); $remaining=max(0.0, $sold - $ret); ?>
+              <tr data-row-item-id="<?= $iid ?>" data-remaining="<?= htmlspecialchars((string)$remaining) ?>">
+                <td><?= htmlspecialchars((string)$it['product_name']) ?></td>
+                <td class="num"><?= htmlspecialchars(rtrim(rtrim(number_format($sold, 3, '.', ''), '0'), '.')) ?></td>
+                <td class="num"><?= htmlspecialchars(rtrim(rtrim(number_format($ret, 3, '.', ''), '0'), '.')) ?></td>
+                <td class="num"><input type="number" step="0.001" min="0" max="<?= htmlspecialchars((string)$remaining) ?>" value="0" class="form-control ret-qty" data-item-id="<?= $iid ?>" <?= $remaining <= 0 ? 'disabled' : '' ?>></td>
+                <td class="ret-cond-cell"><label class="ret-cond-label"><input type="checkbox" class="ret-cond" data-item-id="<?= $iid ?>"> повреждён</label></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+        <div class="inv-overflow" id="overflowBlock" data-debt="<?= htmlspecialchars((string)$debt) ?>">
+          <div class="inv-overflow-label">Если сумма возврата больше долга (<?= number_format($debt, 2) ?> с.):</div>
+          <label class="inv-overflow-opt"><input type="radio" name="overflow_strategy" value="refuse" checked> Запретить возврат</label>
+          <label class="inv-overflow-opt"><input type="radio" name="overflow_strategy" value="advance"> Зачислить разницу в аванс клиента (баланс: <?= number_format((float)($clientAdvanceBalance ?? 0), 2) ?> с.)</label>
+          <label class="inv-overflow-opt"><input type="radio" name="overflow_strategy" value="cash_refund"> Оформить денежный возврат клиенту</label>
+          <div id="cashRefundFields" class="inv-cashrefund-fields" style="display:none;">
+            <div class="inv-kassa-note">⚠ Наличные из кассы пока недоступны — остаток кассы нельзя проверить (нет учёта cash_accounts, R-075). Возврат только через проверяемый канал:</div>
+            <select id="refundConfirmedBy" class="form-control">
+              <option value="">— подтверждающий сотрудник —</option>
+              <?php foreach (($confirmerCandidates ?? []) as $cc): ?>
+                <option value="<?= $cc['user_id'] ?>"><?= htmlspecialchars($cc['label']) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <textarea id="refundReason" class="form-control" placeholder="Причина возврата (мин. 3 символа)" rows="2"></textarea>
+            <select id="refundMethod" class="form-control">
+              <option value="">— способ возврата —</option>
+              <option value="card">Карта</option>
+              <option value="bank">Банк</option>
+              <option value="transfer">Перевод</option>
+              <option value="other">Другое (проверяемое)</option>
+            </select>
+          </div>
+        </div>
+        <div class="inv-returns-actions">
+          <button type="submit" id="returnSubmit" class="btn btn-primary">Оформить возврат</button>
+          <span id="returnStatus" class="inv-returns-status" aria-live="polite"></span>
+        </div>
+      </form>
+      <?php if ($returnsHistory): ?>
+        <div class="inv-returns-history">
+          <div class="inv-returns-history-head">История возвратов</div>
+          <?php foreach ($returnsHistory as $r): ?>
+            <div class="inv-returns-history-row">
+              <span class="inv-returns-no"><?= htmlspecialchars((string)$r['return_number']) ?></span>
+              <span class="inv-returns-date"><?= htmlspecialchars(date('d.m.Y H:i', strtotime((string)$r['created_at']))) ?></span>
+              <span class="inv-returns-credit"><?= number_format((float)$r['total_credit'], 2, '.', ' ') ?> с.</span>
+              <span class="inv-returns-lines"><?= (int)$r['lines_count'] ?> позиц.</span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
   <div class="inv-more">
     <?php if ($invoice['status'] !== 'cancelled'): ?>
       <a href="/invoices/<?= $id ?>/edit" class="btn btn-secondary btn-full">Редактировать</a>
@@ -198,6 +271,28 @@ $id = (int)$invoice['id'];
   width:100%; font-size:12px; padding:10px 12px; border-radius:10px; border:1px solid #e5e7eb;
   background:#f9fafb; color:#374151; margin-bottom:8px;
 }
+.inv-returns { background:#fff; border-radius:16px; padding:14px; box-shadow:0 1px 4px rgba(0,0,0,.05); margin-bottom:12px; }
+.inv-returns-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+.inv-returns-head h3 { margin:0; font-size:16px; }
+.inv-returns-count { font-size:12px; color:#6b7280; }
+.inv-returns-table { width:100%; border-collapse:collapse; font-size:13px; }
+.inv-returns-table th, .inv-returns-table td { padding:8px 6px; border-bottom:1px solid #f3f4f6; text-align:left; vertical-align:middle; }
+.inv-returns-table th.num, .inv-returns-table td.num { text-align:right; }
+.inv-returns-table input.ret-qty { width:88px; padding:6px 8px; text-align:right; }
+.ret-cond-cell { white-space:nowrap; }
+.ret-cond-label { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#6b7280; cursor:pointer; }
+.inv-overflow { margin-top:12px; padding:10px; background:#f9fafb; border-radius:10px; font-size:13px; }
+.inv-overflow-label { font-weight:600; color:#374151; margin-bottom:6px; }
+.inv-overflow-opt { display:block; margin:4px 0; cursor:pointer; color:#374151; }
+.inv-cashrefund-fields { margin-top:8px; display:grid; gap:6px; }
+.inv-kassa-note { font-size:12px; color:#92400e; background:#fef3c7; border-radius:8px; padding:6px 8px; }
+.inv-returns-actions { display:flex; align-items:center; gap:12px; margin-top:10px; }
+.inv-returns-status { font-size:13px; color:#374151; min-height:1em; }
+.inv-returns-history { margin-top:12px; border-top:1px solid #f3f4f6; padding-top:10px; }
+.inv-returns-history-head { font-size:13px; color:#6b7280; margin-bottom:6px; font-weight:600; }
+.inv-returns-history-row { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; padding:6px 0; font-size:13px; color:#374151; }
+.inv-returns-no { font-weight:700; color:#111827; }
+.inv-returns-credit { text-align:right; font-weight:700; color:#16a34a; }
 @media (min-width:768px) {
   .inv-qr-body { flex-direction:row; align-items:flex-start; }
   .inv-qr-meta { flex:1; }
@@ -220,6 +315,74 @@ function copyPublicUrl() {
   el.setSelectionRange(0, 99999);
   navigator.clipboard.writeText(el.value).then(() => alert('Ссылка скопирована')).catch(() => {});
 }
+async function submitReturn(ev) {
+  ev.preventDefault();
+  const form = ev.target;
+  const btn  = document.getElementById('returnSubmit');
+  const statusEl = document.getElementById('returnStatus');
+  if (btn.disabled) return false;
+  const invoiceId = Number(form.dataset.invoiceId || 0);
+  const rows = Array.from(form.querySelectorAll('tr[data-row-item-id]'));
+  const items = [];
+  for (const row of rows) {
+    const qInp = row.querySelector('.ret-qty');
+    const cInp = row.querySelector('.ret-cond');
+    const q = Number((qInp && qInp.value) || 0);
+    if (q > 0) {
+      items.push({ source_invoice_item_id: Number(row.dataset.rowItemId), quantity: q, condition: cInp && cInp.checked ? 'damaged' : 'intact' });
+    }
+  }
+  if (!items.length) { statusEl.textContent = 'Укажите количество хотя бы в одной строке.'; return false; }
+  const csrfInput = form.querySelector('input[name="_csrf_token"]');
+  const token = csrfInput ? csrfInput.value : '';
+  const strategyInput = form.querySelector('input[name="overflow_strategy"]:checked');
+  const strategy = strategyInput ? strategyInput.value : 'refuse';
+  const payload = { source_invoice_id: invoiceId, items, overflow_strategy: strategy, idempotency_key: (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : String(Date.now())) };
+  if (strategy === 'cash_refund') {
+    const confirmSel = document.getElementById('refundConfirmedBy');
+    const reasonEl = document.getElementById('refundReason');
+    const methodSel = document.getElementById('refundMethod');
+    payload.refund_confirmed_by = Number(confirmSel.value || 0);
+    payload.refund_reason = (reasonEl.value || '').trim();
+    payload.refund_method = methodSel.value || '';
+    if (!payload.refund_confirmed_by) { statusEl.textContent = 'Выберите подтверждающего сотрудника для возврата.'; return false; }
+    if (payload.refund_reason.length < 3) { statusEl.textContent = 'Укажите причину возврата (мин. 3 символа).'; return false; }
+    if (!['card','bank','transfer','other'].includes(payload.refund_method)) {
+      statusEl.textContent = 'Наличные из кассы недоступны (R-075) — выберите проверяемый способ возврата.';
+      return false;
+    }
+  }
+  btn.disabled = true; statusEl.textContent = 'Оформляем возврат...';
+  try {
+    const r = await fetch('/api/returns', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { statusEl.textContent = data.message || data.error || 'Ошибка возврата'; btn.disabled = false; return false; }
+    let msg = 'Возврат ' + (data.number || '') + ' на ' + (data.total_credit || '0') + ' с.';
+    if (data.overflow_amount && Number(data.overflow_amount) > 0) {
+      if (data.overflow_strategy === 'advance') msg += '. В аванс зачислено: ' + data.overflow_amount + ' с.';
+      if (data.overflow_strategy === 'cash_refund') msg += '. Наличный возврат ' + (data.refund_number || '') + ' на ' + data.overflow_amount + ' с.';
+    }
+    statusEl.textContent = msg;
+    setTimeout(() => window.location.reload(), 900);
+  } catch (e) {
+    statusEl.textContent = 'Сетевая ошибка: ' + (e.message || e);
+    btn.disabled = false;
+  }
+  return false;
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const radios = document.querySelectorAll('input[name="overflow_strategy"]');
+  const crFields = document.getElementById('cashRefundFields');
+  if (radios.length && crFields) {
+    radios.forEach((r) => r.addEventListener('change', () => {
+      crFields.style.display = (document.querySelector('input[name="overflow_strategy"]:checked')?.value === 'cash_refund') ? 'block' : 'none';
+    }));
+  }
+});
 async function shareInvoice() {
   const res = await fetch('/api/invoices/<?= $id ?>/share');
   const data = await res.json();

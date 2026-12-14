@@ -8,6 +8,7 @@ if (!defined('ROOT_DIR')) {
     define('ROOT_DIR', $root);
 }
 require $root . '/vendor/autoload.php';
+require __DIR__ . "/_e2e_guard.php";
 
 if (class_exists(\Dotenv\Dotenv::class) && is_file($root . '/.env')) {
     \Dotenv\Dotenv::createImmutable($root)->safeLoad();

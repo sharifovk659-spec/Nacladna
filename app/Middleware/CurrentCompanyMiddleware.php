@@ -16,6 +16,7 @@ class CurrentCompanyMiddleware
 
         $userId = (int)($_SESSION['user_id'] ?? 0);
         $db = Database::getInstance();
+
         $st = $db->prepare(
             "SELECT c.id, c.name, c.status AS company_status, cu.role, cu.status AS membership_status
              FROM company_users cu
@@ -23,19 +24,27 @@ class CurrentCompanyMiddleware
              WHERE cu.user_id = ?
                AND cu.status = 'active'
                AND c.status = 'active'
-             ORDER BY cu.id ASC
-             LIMIT 1"
+             ORDER BY cu.id ASC"
         );
         $st->execute([$userId]);
-        $row = $st->fetch();
+        $rows = $st->fetchAll();
 
-        if (!$row) {
+        if (!$rows) {
             unset($_SESSION['company_id'], $_SESSION['company_name'], $_SESSION['company_role'], $_SESSION['sub_status']);
             if (self::isApi()) {
                 Response::json(['error' => 'Company required', 'onboarding_required' => true], 403);
             }
             Response::redirect('/onboarding');
         }
+
+        $requested = (int)($_SESSION['company_id'] ?? 0);
+        $row = null;
+        if ($requested > 0) {
+            foreach ($rows as $r) {
+                if ((int)$r['id'] === $requested) { $row = $r; break; }
+            }
+        }
+        if (!$row) { $row = $rows[0]; }
 
         $_SESSION['company_id']   = (int)$row['id'];
         $_SESSION['company_name'] = $row['name'];

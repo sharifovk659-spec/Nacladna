@@ -14,6 +14,7 @@ class JoinController
             http_response_code(404);
             $pageTitle = 'Приглашение';
             $error = 'Ссылка недействительна или истекла.';
+            $bodyClass = 'join-shell';
             ob_start();
             require ROOT_DIR . '/views/join/invalid.php';
             $content = ob_get_clean();
@@ -24,6 +25,7 @@ class JoinController
         $_SESSION['employee_invite_token'] = $token;
 
         $pageTitle = 'Приглашение в команду';
+        $bodyClass = 'join-shell';
         $companyName = (string)$invite['company_name'];
         $displayName = (string)$invite['display_name'];
         $role = (string)$invite['role'];

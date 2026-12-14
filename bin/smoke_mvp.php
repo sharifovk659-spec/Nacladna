@@ -4,6 +4,7 @@
  * Usage: php bin/smoke_mvp.php [baseUrl]
  */
 require dirname(__DIR__) . '/vendor/autoload.php';
+require __DIR__ . "/_e2e_guard.php";
 Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
 
 $base = rtrim($argv[1] ?? ($_ENV['APP_URL'] ?? 'http://127.0.0.1:8000'), '/');
