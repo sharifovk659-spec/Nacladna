@@ -124,20 +124,41 @@ $id = (int)$invoice['id'];
       </div>
       <form id="returnForm" class="inv-returns-form" onsubmit="return submitReturn(event)" data-invoice-id="<?= $id ?>">
         <?= \App\Helpers\Csrf::field() ?>
-        <table class="inv-returns-table">
-          <thead><tr><th>Товар</th><th class="num">Продано</th><th class="num">Уже&nbsp;возвращено</th><th class="num">Вернуть, шт.</th><th>Повреждён</th></tr></thead>
-          <tbody>
-            <?php foreach ($items as $it): $iid=(int)$it['id']; $sold=(float)$it['quantity']; $ret=(float)($itemsReturned[$iid] ?? 0); $remaining=max(0.0, $sold - $ret); ?>
-              <tr data-row-item-id="<?= $iid ?>" data-remaining="<?= htmlspecialchars((string)$remaining) ?>">
-                <td><?= htmlspecialchars((string)$it['product_name']) ?></td>
-                <td class="num"><?= htmlspecialchars(rtrim(rtrim(number_format($sold, 3, '.', ''), '0'), '.')) ?></td>
-                <td class="num"><?= htmlspecialchars(rtrim(rtrim(number_format($ret, 3, '.', ''), '0'), '.')) ?></td>
-                <td class="num"><input type="number" step="0.001" min="0" max="<?= htmlspecialchars((string)$remaining) ?>" value="0" class="form-control ret-qty" data-item-id="<?= $iid ?>" <?= $remaining <= 0 ? 'disabled' : '' ?>></td>
-                <td class="ret-cond-cell"><label class="ret-cond-label"><input type="checkbox" class="ret-cond" data-item-id="<?= $iid ?>"> повреждён</label></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
+        <div class="ret-cards">
+          <?php foreach ($items as $it): $iid=(int)$it['id']; $sold=(float)$it['quantity']; $ret=(float)($itemsReturned[$iid] ?? 0); $remaining=max(0.0, $sold - $ret);
+            $soldTxt = rtrim(rtrim(number_format($sold, 3, '.', ''), '0'), '.');
+            $retTxt  = rtrim(rtrim(number_format($ret, 3, '.', ''), '0'), '.');
+          ?>
+            <div class="ret-card <?= $remaining <= 0 ? 'ret-card-disabled' : '' ?>" data-row-item-id="<?= $iid ?>" data-remaining="<?= htmlspecialchars((string)$remaining) ?>" data-unit-price="<?= htmlspecialchars((string)$it['unit_price']) ?>">
+              <div class="ret-card-head">
+                <div class="ret-card-ico">📦</div>
+                <div class="ret-card-name"><?= htmlspecialchars((string)$it['product_name']) ?></div>
+              </div>
+              <div class="ret-card-stats">
+                <div><span>Продано</span><strong><?= htmlspecialchars($soldTxt) ?> шт</strong></div>
+                <div><span>Уже возвращено</span><strong><?= htmlspecialchars($retTxt) ?> шт</strong></div>
+                <div><span>Цена</span><strong><?= number_format((float)$it['unit_price'], 2, '.', ' ') ?> с.</strong></div>
+              </div>
+              <?php if ($remaining > 0): ?>
+              <div class="ret-card-qty">
+                <div class="ret-qty-label">Количество к возврату</div>
+                <div class="ret-stepper">
+                  <button type="button" class="ret-step-btn ret-step-minus" aria-label="Уменьшить">−</button>
+                  <input type="number" step="1" min="0" max="<?= htmlspecialchars((string)$remaining) ?>" value="0" class="ret-qty" data-item-id="<?= $iid ?>" inputmode="numeric">
+                  <button type="button" class="ret-step-btn ret-step-plus" aria-label="Увеличить">+</button>
+                </div>
+              </div>
+              <div class="ret-cond-toggle" role="group">
+                <button type="button" class="ret-cond-btn ret-cond-intact active" data-item-id="<?= $iid ?>">✓ Исправный</button>
+                <button type="button" class="ret-cond-btn ret-cond-damaged" data-item-id="<?= $iid ?>">🔧 Повреждённый</button>
+                <input type="hidden" class="ret-cond" data-item-id="<?= $iid ?>" value="intact">
+              </div>
+              <?php else: ?>
+                <div class="ret-card-done">Товар полностью возвращён</div>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
         <div class="inv-overflow" id="overflowBlock" data-debt="<?= htmlspecialchars((string)$debt) ?>">
           <div class="inv-overflow-label">Если сумма возврата больше долга (<?= number_format($debt, 2) ?> с.):</div>
           <label class="inv-overflow-opt"><input type="radio" name="overflow_strategy" value="refuse" checked> Запретить возврат</label>
@@ -162,7 +183,7 @@ $id = (int)$invoice['id'];
           </div>
         </div>
         <div class="inv-returns-actions">
-          <button type="submit" id="returnSubmit" class="btn btn-primary">Оформить возврат</button>
+          <button type="submit" id="returnSubmit" class="btn btn-primary btn-full">↩ Оформить возврат</button>
           <span id="returnStatus" class="inv-returns-status" aria-live="polite"></span>
         </div>
       </form>
@@ -275,13 +296,39 @@ $id = (int)$invoice['id'];
 .inv-returns-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
 .inv-returns-head h3 { margin:0; font-size:16px; }
 .inv-returns-count { font-size:12px; color:#6b7280; }
-.inv-returns-table { width:100%; border-collapse:collapse; font-size:13px; }
-.inv-returns-table th, .inv-returns-table td { padding:8px 6px; border-bottom:1px solid #f3f4f6; text-align:left; vertical-align:middle; }
-.inv-returns-table th.num, .inv-returns-table td.num { text-align:right; }
-.inv-returns-table input.ret-qty { width:88px; padding:6px 8px; text-align:right; }
-.ret-cond-cell { white-space:nowrap; }
-.ret-cond-label { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#6b7280; cursor:pointer; }
-.inv-overflow { margin-top:12px; padding:10px; background:#f9fafb; border-radius:10px; font-size:13px; }
+.ret-cards { display:grid; gap:10px; }
+.ret-card { border:1px solid #e5e7eb; border-radius:14px; padding:12px; background:#fafbfc; }
+.ret-card-disabled { opacity:.6; }
+.ret-card-head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.ret-card-ico { width:40px; height:40px; border-radius:10px; background:var(--green-light); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.ret-card-name { font-weight:700; font-size:15px; color:#111827; word-break:break-word; }
+.ret-card-stats { display:flex; flex-direction:column; gap:4px; font-size:13px; color:#6b7280; margin-bottom:10px; border-top:1px solid #f0f1f3; border-bottom:1px solid #f0f1f3; padding:8px 0; }
+.ret-card-stats > div { display:flex; justify-content:space-between; }
+.ret-card-stats strong { color:#111827; font-weight:700; }
+.ret-qty-label { font-size:13px; color:#374151; font-weight:600; margin-bottom:6px; }
+.ret-card-qty { margin-bottom:10px; }
+.ret-stepper { display:flex; align-items:center; gap:8px; }
+.ret-step-btn {
+  width:44px; height:44px; border-radius:12px; border:1px solid #e5e7eb; background:#fff;
+  font-size:20px; font-weight:700; color:#374151; cursor:pointer; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.ret-step-btn:active { background:var(--green-light); }
+.ret-stepper input.ret-qty {
+  flex:1; min-width:0; text-align:center; font-size:17px; font-weight:700; height:44px;
+  border:1px solid #e5e7eb; border-radius:12px; -moz-appearance:textfield;
+}
+.ret-stepper input.ret-qty::-webkit-outer-spin-button,
+.ret-stepper input.ret-qty::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.ret-cond-toggle { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ret-cond-btn {
+  min-height:44px; border-radius:12px; border:1px solid #e5e7eb; background:#fff; color:#374151;
+  font-size:14px; font-weight:600; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.ret-cond-btn.active.ret-cond-intact { background:var(--green); border-color:var(--green); color:#fff; }
+.ret-cond-btn.active.ret-cond-damaged { background:#fff7ed; border-color:#fb923c; color:#c2410c; }
+.ret-card-done { font-size:13px; color:#9ca3af; text-align:center; padding:6px 0; }
+.inv-overflow { display:none; margin-top:12px; padding:10px; background:#f9fafb; border-radius:10px; font-size:13px; }
 .inv-overflow-label { font-weight:600; color:#374151; margin-bottom:6px; }
 .inv-overflow-opt { display:block; margin:4px 0; cursor:pointer; color:#374151; }
 .inv-cashrefund-fields { margin-top:8px; display:grid; gap:6px; }
@@ -322,14 +369,14 @@ async function submitReturn(ev) {
   const statusEl = document.getElementById('returnStatus');
   if (btn.disabled) return false;
   const invoiceId = Number(form.dataset.invoiceId || 0);
-  const rows = Array.from(form.querySelectorAll('tr[data-row-item-id]'));
+  const rows = Array.from(form.querySelectorAll('.ret-card[data-row-item-id]'));
   const items = [];
   for (const row of rows) {
     const qInp = row.querySelector('.ret-qty');
-    const cInp = row.querySelector('.ret-cond');
+    const cInp = row.querySelector('input.ret-cond');
     const q = Number((qInp && qInp.value) || 0);
     if (q > 0) {
-      items.push({ source_invoice_item_id: Number(row.dataset.rowItemId), quantity: q, condition: cInp && cInp.checked ? 'damaged' : 'intact' });
+      items.push({ source_invoice_item_id: Number(row.dataset.rowItemId), quantity: q, condition: (cInp && cInp.value === 'damaged') ? 'damaged' : 'intact' });
     }
   }
   if (!items.length) { statusEl.textContent = 'Укажите количество хотя бы в одной строке.'; return false; }
@@ -374,7 +421,43 @@ async function submitReturn(ev) {
   }
   return false;
 }
+function updateOverflowVisibility() {
+  const overflowBlock = document.getElementById('overflowBlock');
+  if (!overflowBlock) return;
+  const debt = parseFloat(overflowBlock.dataset.debt || '0');
+  let total = 0;
+  document.querySelectorAll('.ret-card[data-row-item-id]').forEach((card) => {
+    const q = parseFloat(card.querySelector('.ret-qty')?.value || '0');
+    const price = parseFloat(card.dataset.unitPrice || '0');
+    total += q * price;
+  });
+  overflowBlock.style.display = (total > debt && debt >= 0) ? 'block' : 'none';
+}
 document.addEventListener('DOMContentLoaded', () => {
+  updateOverflowVisibility();
+  document.querySelectorAll('.ret-card[data-row-item-id]').forEach((card) => {
+    const remaining = parseFloat(card.dataset.remaining || '0');
+    const qInp = card.querySelector('.ret-qty');
+    const minus = card.querySelector('.ret-step-minus');
+    const plus = card.querySelector('.ret-step-plus');
+    const intactBtn = card.querySelector('.ret-cond-intact');
+    const damagedBtn = card.querySelector('.ret-cond-damaged');
+    const condHidden = card.querySelector('input.ret-cond');
+    if (!qInp) return;
+    const clamp = (v) => Math.max(0, Math.min(remaining, Math.round(v)));
+    minus?.addEventListener('click', () => { qInp.value = clamp((parseFloat(qInp.value) || 0) - 1); updateOverflowVisibility(); });
+    plus?.addEventListener('click', () => { qInp.value = clamp((parseFloat(qInp.value) || 0) + 1); updateOverflowVisibility(); });
+    qInp.addEventListener('input', updateOverflowVisibility);
+    qInp.addEventListener('change', () => { qInp.value = clamp(parseFloat(qInp.value) || 0); updateOverflowVisibility(); });
+    intactBtn?.addEventListener('click', () => {
+      intactBtn.classList.add('active'); damagedBtn?.classList.remove('active');
+      if (condHidden) condHidden.value = 'intact';
+    });
+    damagedBtn?.addEventListener('click', () => {
+      damagedBtn.classList.add('active'); intactBtn?.classList.remove('active');
+      if (condHidden) condHidden.value = 'damaged';
+    });
+  });
   const radios = document.querySelectorAll('input[name="overflow_strategy"]');
   const crFields = document.getElementById('cashRefundFields');
   if (radios.length && crFields) {

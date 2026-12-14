@@ -195,7 +195,7 @@ async function cashMetrics(page) {
     {
       await page.goto(BASE_URL + `/invoices/${invId}`);
       await page.waitForSelector('#returnForm', { timeout: 8000 });
-      await page.locator('tr[data-row-item-id]').first().locator('.ret-qty').fill('2');
+      await page.locator('.ret-card[data-row-item-id]').first().locator('.ret-qty').fill('2');
       const retRespPromise = page.waitForResponse((r) => r.url().endsWith('/api/returns') && r.request().method() === 'POST', { timeout: 10000 });
       await page.click('#returnSubmit');
       const retResp = await retRespPromise;

@@ -199,7 +199,7 @@ async function postReturn(page, token, body) {
       await shot(page, 'return-form-visible');
 
       // Fill 3 units on the first (and only) line, intact.
-      const firstRow = page.locator('tr[data-row-item-id]').first();
+      const firstRow = page.locator('.ret-card[data-row-item-id]').first();
       await firstRow.locator('.ret-qty').fill('3');
       // Submit the form.
       const retRespPromise = page.waitForResponse((r) => r.url().endsWith('/api/returns') && r.request().method() === 'POST', { timeout: 15000 });

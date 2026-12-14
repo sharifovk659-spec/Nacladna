@@ -207,7 +207,7 @@ async function postJson(page, token, url, body) {
     {
       await page.goto(`${BASE_URL}/invoices/${inv1}`);
       await page.waitForSelector('#returnForm', { timeout: 10000 });
-      await page.locator('tr[data-row-item-id]').first().locator('.ret-qty').fill('3');
+      await page.locator('.ret-card[data-row-item-id]').first().locator('.ret-qty').fill('3');
       const retRespPromise = page.waitForResponse((r) => r.url().endsWith('/api/returns') && r.request().method() === 'POST', { timeout: 15000 });
       await page.click('#returnSubmit');
       const retResp = await retRespPromise;

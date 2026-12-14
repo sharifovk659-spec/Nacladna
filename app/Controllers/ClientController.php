@@ -8,8 +8,10 @@ use App\Helpers\Validator;
 use App\Middleware\CompanyMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Middleware\SubscriptionMiddleware;
+use App\Core\Database;
 use App\Models\Client;
 use App\Services\ActivityLogger;
+use App\Services\AdvanceService;
 
 class ClientController
 {
@@ -97,7 +99,30 @@ class ClientController
             return;
         }
 
-        $invoices  = Client::getInvoices((int)$id, $companyId);
+        $invoices  = Client::getInvoices((int)$id, $companyId, 50);
+        $pdo = Database::getInstance();
+
+        $returnsStmt = $pdo->prepare(
+            'SELECT r.id, r.return_number, r.return_date, r.total_credit, r.source_invoice_id, i.invoice_number
+             FROM returns r JOIN invoices i ON i.id = r.source_invoice_id
+             WHERE r.company_id = ? AND i.client_id = ? AND r.status = "confirmed"
+             ORDER BY r.created_at DESC LIMIT 50'
+        );
+        $returnsStmt->execute([$companyId, (int)$id]);
+        $returns = $returnsStmt->fetchAll();
+
+        $paymentsStmt = $pdo->prepare(
+            'SELECT p.id, p.amount, p.payment_method, p.created_at, p.invoice_id, i.invoice_number
+             FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id
+             WHERE p.company_id = ? AND p.client_id = ?
+             ORDER BY p.created_at DESC LIMIT 50'
+        );
+        $paymentsStmt->execute([$companyId, (int)$id]);
+        $payments = $paymentsStmt->fetchAll();
+
+        $advanceBalance = AdvanceService::balanceForClient($companyId, (int)$id);
+        $returnsCount   = count($returns);
+
         $pageTitle = $client['name'];
         ob_start();
         require ROOT_DIR . '/views/clients/show.php';
