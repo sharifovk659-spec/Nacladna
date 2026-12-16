@@ -182,9 +182,13 @@ class ProductController
         PermissionMiddleware::require('products.view');
         $companyId = CompanyMiddleware::companyId();
         $q         = trim($_GET['q'] ?? '');
-        if ($q === '') {
-            Response::json([]);
-        }
-        Response::json(Product::search($companyId, $q));
+        $page      = max(1, (int) ($_GET['page'] ?? 1));
+        $limit     = 20;
+        $offset    = ($page - 1) * $limit;
+        $items     = Product::search($companyId, $q, $limit, $offset);
+        $total     = Product::searchCount($companyId, $q);
+        header('X-Total-Count: ' . $total);
+        header('X-Has-More: ' . (($offset + count($items)) < $total ? '1' : '0'));
+        Response::json($items);
     }
 }

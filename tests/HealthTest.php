@@ -43,7 +43,7 @@ class HealthTest extends TestCase
 
         $this->assertIsArray($data);
         $this->assertArrayHasKey('environment', $data);
-        $this->assertContains($data['environment'], ['local', 'staging', 'production']);
+        $this->assertContains($data['environment'], ['local', 'e2e', 'staging', 'production']);
     }
 
     public function testUnknownRouteReturns404(): void

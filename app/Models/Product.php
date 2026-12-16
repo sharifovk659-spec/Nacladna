@@ -157,7 +157,7 @@ class Product
         return $id > 0 ? $id : null;
     }
 
-    public static function search(int $companyId, string $q, int $limit = 10): array
+    public static function search(int $companyId, string $q, int $limit = 20, int $offset = 0): array
     {
         $db   = Database::getInstance();
         $like = '%' . $q . '%';
@@ -166,12 +166,33 @@ class Product
              FROM products
              WHERE company_id = ?
                AND status = 'active'
-               AND (name LIKE ? OR barcode LIKE ? OR sku LIKE ?)
+               AND (? = '' OR name LIKE ? OR barcode LIKE ? OR sku LIKE ?)
              ORDER BY name ASC
-             LIMIT ?"
+             LIMIT ? OFFSET ?"
         );
-        $st->execute([$companyId, $like, $like, $like, $limit]);
+        $st->bindValue(1, $companyId, \PDO::PARAM_INT);
+        $st->bindValue(2, $q, \PDO::PARAM_STR);
+        $st->bindValue(3, $like, \PDO::PARAM_STR);
+        $st->bindValue(4, $like, \PDO::PARAM_STR);
+        $st->bindValue(5, $like, \PDO::PARAM_STR);
+        $st->bindValue(6, $limit, \PDO::PARAM_INT);
+        $st->bindValue(7, $offset, \PDO::PARAM_INT);
+        $st->execute();
         return $st->fetchAll();
+    }
+
+    public static function searchCount(int $companyId, string $q): int
+    {
+        $db   = Database::getInstance();
+        $like = '%' . $q . '%';
+        $st   = $db->prepare(
+            "SELECT COUNT(*) FROM products
+             WHERE company_id = ?
+               AND status = 'active'
+               AND (? = '' OR name LIKE ? OR barcode LIKE ? OR sku LIKE ?)"
+        );
+        $st->execute([$companyId, $q, $like, $like, $like]);
+        return (int) $st->fetchColumn();
     }
 
     public static function normalizeUnit(string $unit): string

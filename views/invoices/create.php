@@ -336,6 +336,8 @@ let selectedClientData = null;
 let currentStep = 1;
 let payMode = 'cash';
 let pickerOpen = false;
+let productPage = 1;
+let productHasMore = false;
 
 function debounce(fn, ms = 300) {
   let t;
@@ -422,6 +424,21 @@ async function apiSearch(url, q) {
   return Array.isArray(data) ? data : [];
 }
 
+async function apiSearchProducts(q, page) {
+  const res = await fetch(`/api/products/search?q=${encodeURIComponent(q)}&page=${encodeURIComponent(page)}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  const raw = await res.text();
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) { data = null; }
+  if (!res.ok) throw new Error((data && data.error) ? data.error : `Ошибка поиска (${res.status})`);
+  const items = Array.isArray(data) ? data : [];
+  const hasMore = res.headers.get('X-Has-More') === '1';
+  return { items, has_more: hasMore };
+}
+
 function renderClient() {
   const box = document.getElementById('selectedClient');
   if (!selectedClientData) { box.style.display = 'none'; return; }
@@ -490,15 +507,34 @@ function renderClientResults(list) {
   });
 }
 
+let productResultList = [];
+
 function toggleProductPicker(force) {
   pickerOpen = typeof force === 'boolean' ? force : !pickerOpen;
   document.getElementById('productPicker').style.display = pickerOpen ? 'block' : 'none';
   if (pickerOpen) {
     const input = document.getElementById('productSearch');
     input.focus();
+    loadProductPage(input.value.trim(), 1, false);
   }
 }
-function renderProductResults(list) {
+async function loadProductPage(q, page, append) {
+  const target = document.getElementById('productResults');
+  if (!append) target.innerHTML = '<div class="muted" style="padding:8px;">Поиск...</div>';
+  productLoading = true;
+  try {
+    const { items, has_more } = await apiSearchProducts(q, page);
+    productPage = page;
+    productHasMore = has_more;
+    productResultList = append ? productResultList.concat(items) : items;
+    renderProductResults(productResultList, has_more, q);
+  } catch (err) {
+    target.innerHTML = `<div class="muted" style="padding:8px;color:#ef4444;">${html(err.message)}</div>`;
+  } finally {
+    productLoading = false;
+  }
+}
+function renderProductResults(list, hasMore, q) {
   const target = document.getElementById('productResults');
   if (!list.length) {
     target.innerHTML = '<div class="muted" style="padding:8px;">Ничего не найдено</div>';
@@ -514,27 +550,33 @@ function renderProductResults(list) {
         </div>
         <div class="fw-700">${money(product.sale_price)}</div>
       </button>`;
-  }).join('');
+  }).join('') + (hasMore ? '<button type="button" id="productLoadMore" class="link-btn" style="width:100%;padding:8px;">Показать ещё</button>' : '');
   target.querySelectorAll('[data-product-id]').forEach((node) => {
     node.addEventListener('click', () => {
       const product = list.find((p) => Number(p.id) === Number(node.dataset.productId));
       if (product) addToCart(product);
     });
   });
+  const more = document.getElementById('productLoadMore');
+  if (more) {
+    more.addEventListener('click', () => {
+      if (!productLoading) loadProductPage(q, productPage + 1, true);
+    });
+  }
 }
 async function resolveProductFromQuery(q) {
   q = String(q || '').trim();
   if (!q) return null;
-  const data = await apiSearch('/api/products/search', q);
-  if (!data.length) return null;
+  const { items } = await apiSearchProducts(q, 1);
+  if (!items.length) return null;
   const qLower = q.toLowerCase();
-  const exact = data.find((p) =>
+  const exact = items.find((p) =>
     String(p.sku || '').toLowerCase() === qLower ||
     String(p.barcode || '').toLowerCase() === qLower ||
     String(p.name || '').toLowerCase() === qLower
   );
   if (exact) return exact;
-  if (data.length === 1) return data[0];
+  if (items.length === 1) return items[0];
   return null;
 }
 
@@ -732,9 +774,8 @@ async function goStep(step) {
         if (matched) addToCart(matched);
         else {
           toggleProductPicker(true);
-          const list = await apiSearch('/api/products/search', q);
-          renderProductResults(list);
-          alert(list.length ? 'Нажмите товар из списка.' : 'Товар не найден.');
+          await loadProductPage(q, 1, false);
+          alert(productResultList.length ? 'Нажмите товар из списка.' : 'Товар не найден.');
           return;
         }
       } catch (e) {
@@ -880,11 +921,7 @@ document.getElementById('clientSearch').addEventListener('input', debounce(async
 
 document.getElementById('productSearch').addEventListener('input', debounce(async function (e) {
   const q = String((e && e.target ? e.target.value : this.value) || '').trim();
-  const target = document.getElementById('productResults');
-  if (q.length < 1) { target.innerHTML = ''; return; }
-  target.innerHTML = '<div class="muted" style="padding:8px;">Поиск...</div>';
-  try { renderProductResults(await apiSearch('/api/products/search', q)); }
-  catch (err) { target.innerHTML = `<div class="muted" style="padding:8px;color:#ef4444;">${html(err.message)}</div>`; }
+  await loadProductPage(q, 1, false);
 }, 350));
 
 // Force comma → dot on all decimal fields
