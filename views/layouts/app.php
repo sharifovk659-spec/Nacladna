@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/main.css">
+<link rel="stylesheet" href="/assets/css/main.css?v=<?= @filemtime(ROOT_DIR . '/public/assets/css/main.css') ?: time() ?>">
 <meta name="csrf-token" content="<?= htmlspecialchars(\App\Helpers\Csrf::token()) ?>">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
@@ -59,7 +59,7 @@
 <?php require __DIR__ . '/bottom-nav.php'; ?>
 <?php endif; ?>
 
-<script src="/assets/js/app.js"></script>
+<script src="/assets/js/app.js?v=<?= @filemtime(ROOT_DIR . '/public/assets/js/app.js') ?: time() ?>"></script>
 <?php if (isset($extraJs)): echo $extraJs; endif; ?>
 </body>
 </html>
