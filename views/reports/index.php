@@ -35,6 +35,23 @@ $f = ['date_from' => $filters['date_from'] ?: $sales['from'], 'date_to' => $filt
   <div class="rep-tile"><div class="rep-tile-label">Активные авансы</div><div class="rep-tile-val"><?= number_format((float)$advances['total_remaining_active'],2) ?> с.</div></div>
 </div>
 
+<?php if ($profit !== null): ?>
+<!-- Profit (G02 — WAC-based gross profit, Phase 08.4) -->
+<div class="section-heading mt-16"><h3>Отчёт по прибыли</h3></div>
+<div class="profit-card">
+  <div class="profit-row"><span>Чистые продажи</span><strong><?= number_format((float)$profit['net_sales'],2) ?> с.</strong></div>
+  <div class="profit-row"><span>Себестоимость (WAC)</span><strong class="text-red">−<?= number_format((float)$profit['net_cogs'],2) ?> с.</strong></div>
+  <div class="profit-row profit-highlight"><span>Валовая прибыль</span><strong><?= number_format((float)$profit['gross_profit'],2) ?> с.</strong></div>
+  <div class="profit-row"><span>Валовая маржа</span><strong><?= number_format((float)$profit['gross_margin_pct'],1) ?> %</strong></div>
+</div>
+<?php if ($profit['has_unknown_cost']): ?>
+<div class="alert alert-warning mt-8">
+  Из отчёта исключены документы на <?= number_format((float)$profit['excluded_sales'],2) ?> с.
+  (<?= (int)$profit['excluded_count'] ?> шт.) — себестоимость неизвестна. Прибыль не показывается без подтверждённой себестоимости.
+</div>
+<?php endif; ?>
+<?php endif; ?>
+
 <!-- Sales -->
 <div class="section-heading mt-16"><h3>Продажи (<?= $sales['totals']['invoice_count'] ?>)</h3></div>
 <?php if (empty($sales['invoices'])): ?><div class="alert alert-success">Нет накладных за период.</div><?php else: ?>
@@ -137,6 +154,10 @@ $f = ['date_from' => $filters['date_from'] ?: $sales['from'], 'date_to' => $filt
 .rep-table .num{ text-align:right; }
 .recon-table{ width:100%; border-collapse:collapse; font-size:13px; }
 .recon-table th,.recon-table td{ padding:6px 8px; border-bottom:1px solid #f3f4f6; }
+.profit-card{ background:#fff; border-radius:12px; padding:14px; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+.profit-row{ display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #f3f4f6; font-size:14px; }
+.profit-row:last-child{ border-bottom:0; }
+.profit-row.profit-highlight{ background:#e4f3ec; border-radius:10px; padding:10px 12px; margin:4px 0; border-bottom:0; font-size:16px; color:#16845B; }
 </style>
 <script>
 async function loadRecon(clientId) {

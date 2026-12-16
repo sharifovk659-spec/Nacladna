@@ -137,7 +137,7 @@ class ReturnService
 
             // Load invoice lines with locking + prior-returns sum per source item.
             $linesSt = $db->prepare(
-                "SELECT ii.id, ii.product_id, ii.product_name, ii.unit, ii.quantity, ii.unit_price, ii.discount, ii.line_total
+                "SELECT ii.id, ii.product_id, ii.product_name, ii.unit, ii.quantity, ii.unit_price, ii.discount, ii.line_total, ii.cost_price
                  FROM invoice_items ii WHERE ii.invoice_id = ? ORDER BY ii.id ASC FOR UPDATE"
             );
             $linesSt->execute([$invoiceId]);
@@ -223,6 +223,10 @@ class ReturnService
                     'line_discount_share'    => bcadd($lineShare, $lineItemShare, 2),
                     'line_credit'            => $lineCredit,
                     'condition'              => $cond,
+                    // Phase 08.4: COGS reversal uses the ORIGINAL sale-time cost,
+                    // never the product's current WAC (which may have moved
+                    // since the sale) — src.cost_price is a frozen snapshot.
+                    'cost_price'             => $src['cost_price'] === null ? null : self::decimal($src['cost_price']),
                 ];
                 $totalCredit = bcadd($totalCredit, $lineCredit, 2);
             }
@@ -281,19 +285,28 @@ class ReturnService
             // Insert lines + restock intact + log damaged.
             $insLine = $db->prepare(
                 "INSERT INTO return_items
-                 (return_id, source_invoice_item_id, product_id, product_name, unit, quantity, unit_price, line_discount_share, line_credit, `condition`)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                 (return_id, source_invoice_item_id, product_id, product_name, unit, quantity, unit_price, line_discount_share, line_credit, `condition`, cost_price)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             $restock = $db->prepare(
                 "UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ? AND company_id = ?"
             );
+            $returnWarehouse = \App\Models\Warehouse::defaultForCompany($companyId);
+            $returnWarehouseId = $returnWarehouse['id'] ?? null;
             foreach ($lines as $ln) {
                 $insLine->execute([
                     $returnId, $ln['source_invoice_item_id'], $ln['product_id'] ?: null, $ln['product_name'],
                     $ln['unit'], $ln['quantity'], $ln['unit_price'], $ln['line_discount_share'], $ln['line_credit'], $ln['condition'],
+                    $ln['cost_price'],
                 ]);
                 if ($ln['condition'] === 'intact' && (int)$ln['product_id'] > 0) {
                     $restock->execute([$ln['quantity'], $ln['product_id'], $companyId]);
+                    if ($returnWarehouseId !== null) {
+                        StockService::returnIntact($companyId, (int)$returnWarehouseId, (int)$ln['product_id'], (string)$ln['quantity'], $userId, $returnId);
+                    }
+                } elseif ($ln['condition'] === 'damaged' && (int)$ln['product_id'] > 0 && $returnWarehouseId !== null) {
+                    // Not restocked as sellable — logged to quarantine only (Phase 08.3).
+                    StockService::returnDamaged($companyId, (int)$returnWarehouseId, (int)$ln['product_id'], (string)$ln['quantity'], $userId, $returnId);
                 }
             }
 

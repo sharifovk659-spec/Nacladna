@@ -8,6 +8,12 @@ use App\Controllers\OnboardingController;
 use App\Controllers\DashboardController;
 use App\Controllers\ClientController;
 use App\Controllers\ProductController;
+use App\Controllers\CategoryController;
+use App\Controllers\WarehouseController;
+use App\Controllers\SupplierController;
+use App\Controllers\PurchaseController;
+use App\Controllers\StockController;
+use App\Controllers\InventoryController;
 use App\Controllers\InvoiceController;
 use App\Controllers\DebtController;
 use App\Controllers\ReturnController;
@@ -75,6 +81,44 @@ $router->post('/products',           [ProductController::class, 'store']);
 $router->get('/products/{id}/edit',  [ProductController::class, 'edit']);
 $router->post('/products/{id}',      [ProductController::class, 'update']);
 
+// Categories (Phase 08.1)
+$router->get('/categories',           [CategoryController::class, 'index']);
+$router->get('/categories/create',    [CategoryController::class, 'create']);
+$router->post('/categories',          [CategoryController::class, 'store']);
+$router->get('/categories/{id}/edit', [CategoryController::class, 'edit']);
+$router->post('/categories/{id}',     [CategoryController::class, 'update']);
+
+// Warehouses (Phase 08.1)
+$router->get('/warehouses',           [WarehouseController::class, 'index']);
+$router->get('/warehouses/create',    [WarehouseController::class, 'create']);
+$router->post('/warehouses',          [WarehouseController::class, 'store']);
+$router->get('/warehouses/{id}/edit', [WarehouseController::class, 'edit']);
+$router->post('/warehouses/{id}',     [WarehouseController::class, 'update']);
+
+// Suppliers & Purchases (Phase 08.2)
+$router->get('/suppliers',           [SupplierController::class, 'index']);
+$router->get('/suppliers/create',    [SupplierController::class, 'create']);
+$router->post('/suppliers',          [SupplierController::class, 'store']);
+$router->get('/suppliers/{id}',      [SupplierController::class, 'show']);
+$router->get('/suppliers/{id}/edit', [SupplierController::class, 'edit']);
+$router->post('/suppliers/{id}',     [SupplierController::class, 'update']);
+
+$router->get('/purchases',           [PurchaseController::class, 'index']);
+$router->get('/purchases/create',    [PurchaseController::class, 'create']);
+$router->get('/purchases/{id}',      [PurchaseController::class, 'show']);
+
+$router->get('/stock',                           [StockController::class, 'index']);
+$router->get('/stock/products/{id}/movements',   [StockController::class, 'productMovements']);
+$router->get('/stock/transfer/create',           [StockController::class, 'transferCreate']);
+$router->get('/stock/adjust/create',             [StockController::class, 'adjustCreate']);
+
+// Stocktaking (Phase 08.5)
+$router->get('/inventory',                       [InventoryController::class, 'index']);
+$router->get('/inventory/create',                [InventoryController::class, 'create']);
+$router->get('/inventory/{id}',                  [InventoryController::class, 'show']);
+$router->get('/inventory/{id}/confirm',          [InventoryController::class, 'confirmPage']);
+$router->get('/inventory/{id}/items/{itemId}',   [InventoryController::class, 'itemEdit']);
+
 // Invoices
 $router->get('/invoices',            [InvoiceController::class, 'index']);
 $router->get('/invoices/create',     [InvoiceController::class, 'create']);
@@ -136,6 +180,17 @@ $router->post('/bot/webhook',        [TelegramBotController::class, 'handle']);
 // API endpoints
 $router->get('/api/clients/search',  [ClientController::class, 'search']);
 $router->get('/api/products/search', [ProductController::class, 'search']);
+$router->get('/api/suppliers/search', [SupplierController::class, 'search']);
+$router->post('/api/purchases',               [PurchaseController::class, 'apiStore']);
+$router->post('/api/purchases/{id}/confirm',  [PurchaseController::class, 'apiConfirm']);
+$router->post('/api/purchases/{id}/cancel',   [PurchaseController::class, 'apiCancel']);
+$router->get('/api/stock/products/{id}/balances', [StockController::class, 'apiBalances']);
+$router->post('/api/stock/transfers',         [StockController::class, 'apiTransfer']);
+$router->post('/api/stock/adjust',            [StockController::class, 'apiAdjust']);
+$router->post('/api/inventory',                        [InventoryController::class, 'apiStore']);
+$router->post('/api/inventory/{id}/items/{itemId}',    [InventoryController::class, 'apiRecount']);
+$router->post('/api/inventory/{id}/confirm',            [InventoryController::class, 'apiConfirm']);
+$router->post('/api/inventory/{id}/cancel',             [InventoryController::class, 'apiCancel']);
 $router->get('/api/invoices',        [InvoiceController::class, 'apiIndex']);
 $router->get('/api/invoices/{id}',   [InvoiceController::class, 'apiShow']);
 $router->post('/api/invoices',       [InvoiceController::class, 'apiStore']);

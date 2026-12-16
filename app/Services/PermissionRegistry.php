@@ -9,10 +9,15 @@ final class PermissionRegistry
         'dashboard.view',
         'clients.view', 'clients.create', 'clients.edit', 'clients.delete',
         'products.view', 'products.create', 'products.edit', 'products.delete',
-        'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.cancel', 'invoices.delete', 'invoices.print', 'invoices.share',
+        'invoices.view', 'invoices.create', 'invoices.edit', 'invoices.cancel', '
+        invoices.delete', 'invoices.print', 'invoices.share',
         'payments.view', 'payments.create', 'payments.adjust',
         'debts.view', 'debts.manage',
-        'reports.view',
+        'reports.view', 'reports.profit.view',
+        'suppliers.view', 'suppliers.create', 'suppliers.edit',
+        'purchases.view', 'purchases.create', 'purchases.confirm', 'purchases.cancel',
+        'stock.view', 'stock.transfer', 'stock.adjust',
+        'inventory.view', 'inventory.create', 'inventory.confirm', 'inventory.cancel',
         'settings.view', 'settings.edit',
         'subscription.view',
         'employees.view', 'employees.create', 'employees.edit', 'employees.disable', 'employees.permissions',
@@ -23,6 +28,7 @@ final class PermissionRegistry
 
     public const ROLE_LABELS = [
         'owner' => 'Владелец',
+        
         'admin' => 'Администратор',
         'manager' => 'Менеджер',
         'cashier' => 'Кассир',

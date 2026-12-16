@@ -18,6 +18,7 @@ Working name in PHASE 01+: **SAVFIN Wholesale**. Current deployed identity: **Na
 8. **Do not touch other projects** — specifically, the «Уют» shop CRM is off-limits.
 9. **Secrets never appear in reports, docs, or commits.** Not tokens, not passwords, not hashes, not SSH keys.
 10. **The user's email and personal identifiers stay out of external requests** — this applies to telemetry, third-party APIs, web fetches, and commit messages.
+11. **Use the approved SAVFIN design system, not an invented one.** The owner's archive of 287 approved mockups + HTML prototypes + design/business docs lives locally at `design-reference/` (extracted from `SAVFIN.zip`, kept out of Git — see `.gitignore`). Before building or restyling any screen, check `design-reference/11_Technical_Documentation/SCREENS-INDEX.md` for the matching screen ID, view its mockup under `design-reference/0X_*/`, and match its layout, copy, and component pattern. Tokens: `design-reference/12_Design_System/DESIGN-SYSTEM.md` (primary `#16845B`, background `#F4F6F9`, ink `#142B25`, SVG line icons, no emoji). Do not design from scratch when an approved mockup exists for that screen.
 
 ## 2. Change discipline
 

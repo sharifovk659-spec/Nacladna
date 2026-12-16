@@ -32,6 +32,11 @@ class ReportController
         $returns = ReportService::returnsReport($companyId, $filters);
         $debts   = ReportService::debtReport($companyId, $filters);
         $advances = ReportService::advanceReport($companyId, $filters);
+        // Phase 08.4: cost/profit figures are RBAC-gated separately from the
+        // general reports.view — a role without reports.profit.view gets no
+        // profit data at all, not just a hidden tab (defense in depth).
+        $canViewProfit = PermissionMiddleware::can('reports.profit.view');
+        $profit = $canViewProfit ? ReportService::profitReport($companyId, $filters) : null;
 
         $db = \App\Core\Database::getInstance();
         $clients = $db->prepare("SELECT id, name FROM clients WHERE company_id = ? AND status = 'active' ORDER BY name ASC");
@@ -58,12 +63,16 @@ class ReportController
             'status'    => $_GET['status'] ?? '',
         ];
 
-        Response::json([
+        $data = [
             'sales'    => ReportService::salesReport($companyId, $filters),
             'returns'  => ReportService::returnsReport($companyId, $filters),
             'debts'    => ReportService::debtReport($companyId, $filters),
             'advances' => ReportService::advanceReport($companyId, $filters),
-        ]);
+        ];
+        if (PermissionMiddleware::can('reports.profit.view')) {
+            $data['profit'] = ReportService::profitReport($companyId, $filters);
+        }
+        Response::json($data);
     }
 
     public function apiReconciliation(string $clientId): void

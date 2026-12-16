@@ -10,6 +10,19 @@
              value="<?= htmlspecialchars($product['name']) ?>" maxlength="200">
     </div>
 
+    <div class="form-group">
+      <label class="form-label">Категория</label>
+      <select name="category_id" class="form-control">
+        <option value="0">— Без категории —</option>
+        <?php foreach (($categories ?? []) as $cat): ?>
+        <option value="<?= (int)$cat['id'] ?>" <?= (int)($product['category_id'] ?? 0) === (int)$cat['id'] ? 'selected' : '' ?>>
+          <?= htmlspecialchars($cat['name']) ?>
+        </option>
+        <?php endforeach; ?>
+      </select>
+      <div style="margin-top:6px;"><a href="/categories/create" target="_blank" style="font-size:13px; color:var(--green-dark, #116b49);">+ Новая категория</a></div>
+    </div>
+
     <div class="form-grid-2">
       <div class="form-group">
         <label class="form-label">Ед. измерения</label>

@@ -217,7 +217,7 @@ class Invoice
 
             // Only invoices that affected stock need stock restored.
             if (!in_array($invoice['status'], ['draft', 'cancelled'], true)) {
-                self::restoreStock($db, $companyId, $invoiceId);
+                self::restoreStock($db, $companyId, $invoiceId, $userId);
             }
             $db->prepare(
                 "UPDATE invoices
@@ -257,7 +257,7 @@ class Invoice
         $db->beginTransaction();
         try {
             if ($invoice['status'] !== 'cancelled') {
-                self::restoreStock($db, $companyId, $invoiceId);
+                self::restoreStock($db, $companyId, $invoiceId, $userId);
             }
 
             $db->prepare(
@@ -313,7 +313,7 @@ class Invoice
                 }
                 $oldAffectedStock = !in_array($existing['status'], ['draft', 'cancelled'], true);
                 if ($oldAffectedStock) {
-                    self::restoreStock($db, $companyId, $invoiceId);
+                    self::restoreStock($db, $companyId, $invoiceId, $userId);
                 }
             }
 
@@ -383,7 +383,7 @@ class Invoice
             }
 
             $newAffectsStock = !in_array($normalized['status'], ['draft', 'cancelled'], true);
-            self::insertItemsAndAdjustStock($db, $companyId, $invoiceId, $normalized['items'], $newAffectsStock);
+            self::insertItemsAndAdjustStock($db, $companyId, $invoiceId, $normalized['items'], $newAffectsStock, $userId);
 
             $db->commit();
             return ['id' => $invoiceId, 'number' => $invoiceNumber, 'duplicate' => false];
@@ -532,20 +532,35 @@ class Invoice
         return $items;
     }
 
-    private static function insertItemsAndAdjustStock(\PDO $db, int $companyId, int $invoiceId, array $items, bool $decrementStock): void
+    private static function insertItemsAndAdjustStock(\PDO $db, int $companyId, int $invoiceId, array $items, bool $decrementStock, int $userId): void
     {
         $insItem = $db->prepare(
             "INSERT INTO invoice_items
-             (invoice_id, product_id, product_name, unit, quantity, unit_price, discount, line_total)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+             (invoice_id, product_id, product_name, unit, quantity, unit_price, discount, line_total, cost_price)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $updateStock = $db->prepare(
             "UPDATE products
              SET stock_quantity = stock_quantity - ?
              WHERE id = ? AND company_id = ? AND stock_quantity >= ?"
         );
+        $readWac = $db->prepare('SELECT purchase_price FROM products WHERE id = ? AND company_id = ? LIMIT 1');
+        $warehouseId = $decrementStock ? (\App\Models\Warehouse::defaultForCompany($companyId)['id'] ?? null) : null;
 
         foreach ($items as $item) {
+            // Phase 08.4: freeze the product's current WAC into this line the
+            // moment it actually debits stock — a draft never does, so its
+            // cost_price stays NULL until/unless it is later confirmed (the
+            // same moment insertItemsAndAdjustStock runs again with
+            // $decrementStock=true for the replaced item row). NULL means
+            // "cost unknown", never 0 — see PurchaseService::recomputeWac.
+            $costPrice = null;
+            if ($decrementStock && (int)$item['product_id'] > 0) {
+                $readWac->execute([$item['product_id'], $companyId]);
+                $wac = $readWac->fetchColumn();
+                $costPrice = ($wac === false || $wac === null) ? null : (string)$wac;
+            }
+
             $insItem->execute([
                 $invoiceId,
                 $item['product_id'],
@@ -555,6 +570,7 @@ class Invoice
                 $item['unit_price'],
                 $item['discount'],
                 $item['line_total'],
+                $costPrice,
             ]);
 
             // I-04: a draft invoice must not change stock, debt, or reports.
@@ -569,6 +585,9 @@ class Invoice
             ]);
             if ($updateStock->rowCount() !== 1) {
                 throw new \RuntimeException('Не удалось списать остаток товара.');
+            }
+            if ($warehouseId !== null && (int)$item['product_id'] > 0) {
+                \App\Services\StockService::issueSale($companyId, (int)$warehouseId, (int)$item['product_id'], (string)$item['quantity'], $userId, $invoiceId);
             }
         }
     }
@@ -640,7 +659,7 @@ class Invoice
         return $number;
     }
 
-    private static function restoreStock(\PDO $db, int $companyId, int $invoiceId): void
+    private static function restoreStock(\PDO $db, int $companyId, int $invoiceId, int $userId): void
     {
         $items = $db->prepare("SELECT product_id, quantity FROM invoice_items WHERE invoice_id = ?");
         $items->execute([$invoiceId]);
@@ -649,12 +668,17 @@ class Invoice
              SET stock_quantity = stock_quantity + ?
              WHERE id = ? AND company_id = ?"
         );
+        $warehouse = \App\Models\Warehouse::defaultForCompany($companyId);
+        $warehouseId = $warehouse['id'] ?? null;
 
         foreach ($items->fetchAll() as $item) {
             if ((int)$item['product_id'] <= 0) {
                 continue;
             }
             $restore->execute([$item['quantity'], $item['product_id'], $companyId]);
+            if ($warehouseId !== null) {
+                \App\Services\StockService::reverseSale($companyId, (int)$warehouseId, (int)$item['product_id'], (string)$item['quantity'], $userId, $invoiceId);
+            }
         }
     }
 

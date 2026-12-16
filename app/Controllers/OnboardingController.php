@@ -122,6 +122,10 @@ class OnboardingController
                 "INSERT INTO company_users (company_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')"
             )->execute([$companyId, $userId]);
 
+            $db->prepare(
+                "INSERT INTO warehouses (company_id, name, is_default, status) VALUES (?, 'Основной склад', 1, 'active')"
+            )->execute([$companyId]);
+
             Subscription::createTrial($companyId);
 
             $sub = Subscription::findForCompany($companyId);

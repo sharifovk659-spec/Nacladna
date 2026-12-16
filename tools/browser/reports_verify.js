@@ -211,7 +211,7 @@ async function postJson(page, token, url, body) {
       const inv2 = Number(sale2.body.id || 0);
       await page.goto(BASE_URL + `/invoices/${inv2}`);
       await page.waitForSelector('#returnForm', { timeout: 8000 });
-      await page.locator('tr[data-row-item-id]').first().locator('.ret-qty').fill('1');
+      await page.locator('.ret-card[data-row-item-id]').first().locator('.ret-qty').fill('1');
       await page.check('input[name="overflow_strategy"][value="cash_refund"]');
       const visible = await page.isVisible('#cashRefundFields');
       record('UI: selecting cash_refund radio reveals confirmer+reason fields', visible, `visible=${visible}`);

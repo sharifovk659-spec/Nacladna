@@ -8,6 +8,7 @@ use App\Helpers\Validator;
 use App\Middleware\CompanyMiddleware;
 use App\Middleware\PermissionMiddleware;
 use App\Middleware\SubscriptionMiddleware;
+use App\Models\Category;
 use App\Models\Product;
 use App\Services\ActivityLogger;
 
@@ -17,11 +18,13 @@ class ProductController
     {
         CompanyMiddleware::check();
         PermissionMiddleware::require('products.view');
-        $companyId = CompanyMiddleware::companyId();
-        $search    = trim($_GET['q'] ?? '');
-        $status    = trim($_GET['status'] ?? '');
-        $page      = max(1, (int)($_GET['page'] ?? 1));
-        $result    = Product::all($companyId, $search, $page, 20, $status);
+        $companyId  = CompanyMiddleware::companyId();
+        $search     = trim($_GET['q'] ?? '');
+        $status     = trim($_GET['status'] ?? '');
+        $page       = max(1, (int)($_GET['page'] ?? 1));
+        $categoryId = (int)($_GET['category_id'] ?? 0);
+        $result     = Product::all($companyId, $search, $page, 20, $status, $categoryId);
+        $categories = Category::allForCompany($companyId, 'active');
 
         $pageTitle = 'Товары';
         extract($result);
@@ -36,9 +39,11 @@ class ProductController
         CompanyMiddleware::check();
         PermissionMiddleware::require('products.create');
         SubscriptionMiddleware::check();
-        $pageTitle = 'Новый товар';
-        $error     = $_SESSION['product_error'] ?? null;
-        $old       = $_SESSION['product_old'] ?? [];
+        $companyId  = CompanyMiddleware::companyId();
+        $pageTitle  = 'Новый товар';
+        $error      = $_SESSION['product_error'] ?? null;
+        $old        = $_SESSION['product_old'] ?? [];
+        $categories = Category::allForCompany($companyId, 'active');
         unset($_SESSION['product_error'], $_SESSION['product_old']);
         ob_start();
         require ROOT_DIR . '/views/products/create.php';
@@ -74,6 +79,7 @@ class ProductController
 
         $id = Product::create($companyId, [
             'name'           => trim((string)$_POST['name']),
+            'category_id'    => (int)($_POST['category_id'] ?? 0),
             'sku'            => trim((string)($_POST['sku'] ?? '')),
             'barcode'        => trim((string)($_POST['barcode'] ?? '')),
             'unit'           => (string)($_POST['unit'] ?? 'шт'),
@@ -100,8 +106,9 @@ class ProductController
             return;
         }
 
-        $pageTitle = 'Редактировать товар';
-        $error     = $_SESSION['product_error'] ?? null;
+        $pageTitle  = 'Редактировать товар';
+        $error      = $_SESSION['product_error'] ?? null;
+        $categories = Category::allForCompany($companyId, 'active');
         unset($_SESSION['product_error']);
         ob_start();
         require ROOT_DIR . '/views/products/edit.php';
@@ -148,6 +155,7 @@ class ProductController
 
         $ok = Product::update((int)$id, $companyId, [
             'name'           => trim((string)$_POST['name']),
+            'category_id'    => (int)($_POST['category_id'] ?? 0),
             'sku'            => trim((string)($_POST['sku'] ?? '')),
             'barcode'        => trim((string)($_POST['barcode'] ?? '')),
             'unit'           => (string)($_POST['unit'] ?? 'шт'),

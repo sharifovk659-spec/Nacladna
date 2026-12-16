@@ -173,6 +173,89 @@ class ReportService
     }
 
     /**
+     * Phase 08.4 — gross profit report (G02 "Отчёт по прибыли").
+     * net_sales = Σ invoice.total (qualifying invoices) − Σ return_items.line_credit (qualifying returns);
+     * net_cogs  = Σ invoice_items.qty×cost_price − Σ return_items.qty×cost_price.
+     * ASSUMED (see PROJECT-STATUS.md): if ANY line of an invoice/return has an
+     * unknown cost_price (product never priced via a WAC-bearing purchase),
+     * that WHOLE document is excluded from the profit totals and counted in
+     * `excluded_sales`/`excluded_count` instead — never treated as cost=0.
+     * This is a stricter, safer simplification than per-line proration.
+     */
+    public static function profitReport(int $companyId, array $filters): array
+    {
+        $db = Database::getInstance();
+        $from = self::dateOrNull($filters['date_from'] ?? null) ?? date('Y-m-d', strtotime('-30 days'));
+        $to   = self::dateOrNull($filters['date_to']   ?? null) ?? date('Y-m-d');
+        $clientId = (int)($filters['client_id'] ?? 0);
+
+        $where = "i.company_id = ? AND i.deleted_at IS NULL AND i.invoice_date BETWEEN ? AND ? AND i.status NOT IN ('draft','cancelled')";
+        $params = [$companyId, $from, $to];
+        if ($clientId > 0) { $where .= " AND i.client_id = ?"; $params[] = $clientId; }
+
+        $invSt = $db->prepare(
+            "SELECT i.id, i.total,
+                    SUM(CASE WHEN ii.product_id IS NOT NULL AND ii.cost_price IS NULL THEN 1 ELSE 0 END) AS unknown_lines,
+                    COALESCE(SUM(ii.quantity * ii.cost_price), 0) AS item_cogs
+             FROM invoices i
+             JOIN invoice_items ii ON ii.invoice_id = i.id
+             WHERE {$where}
+             GROUP BY i.id, i.total"
+        );
+        $invSt->execute($params);
+
+        $netSales = '0.00'; $netCogs = '0.00'; $excludedSales = '0.00'; $excludedCount = 0;
+        foreach ($invSt->fetchAll() as $r) {
+            if ((int)$r['unknown_lines'] > 0) {
+                $excludedSales = bcadd($excludedSales, self::dec($r['total']), 2);
+                $excludedCount++;
+                continue;
+            }
+            $netSales = bcadd($netSales, self::dec($r['total']), 2);
+            $netCogs  = bcadd($netCogs, self::dec($r['item_cogs']), 2);
+        }
+
+        $retWhere = "r.company_id = ? AND r.return_date BETWEEN ? AND ? AND r.status != 'cancelled'";
+        $retParams = [$companyId, $from, $to];
+        if ($clientId > 0) { $retWhere .= " AND i.client_id = ?"; $retParams[] = $clientId; }
+
+        $retSt = $db->prepare(
+            "SELECT r.id, r.total_credit,
+                    SUM(CASE WHEN ri.product_id IS NOT NULL AND ri.cost_price IS NULL THEN 1 ELSE 0 END) AS unknown_lines,
+                    COALESCE(SUM(ri.quantity * ri.cost_price), 0) AS item_cogs
+             FROM returns r
+             JOIN invoices i ON i.id = r.source_invoice_id
+             JOIN return_items ri ON ri.return_id = r.id
+             WHERE {$retWhere}
+             GROUP BY r.id, r.total_credit"
+        );
+        $retSt->execute($retParams);
+        foreach ($retSt->fetchAll() as $r) {
+            if ((int)$r['unknown_lines'] > 0) {
+                $excludedSales = bcsub($excludedSales, self::dec($r['total_credit']), 2);
+                $excludedCount++;
+                continue;
+            }
+            $netSales = bcsub($netSales, self::dec($r['total_credit']), 2);
+            $netCogs  = bcsub($netCogs, self::dec($r['item_cogs']), 2);
+        }
+
+        $grossProfit = bcsub($netSales, $netCogs, 2);
+        $marginPct = bccomp($netSales, '0', 2) > 0 ? round((float)bcdiv($grossProfit, $netSales, 6) * 100, 1) : 0.0;
+
+        return [
+            'from' => $from, 'to' => $to,
+            'net_sales'      => $netSales,
+            'net_cogs'       => $netCogs,
+            'gross_profit'   => $grossProfit,
+            'gross_margin_pct' => $marginPct,
+            'excluded_sales' => $excludedSales,
+            'excluded_count' => $excludedCount,
+            'has_unknown_cost' => $excludedCount > 0,
+        ];
+    }
+
+    /**
      * Акт сверки — chronological ledger for one client: opening balance,
      * every sale (+debt), every real payment (-debt), every return credit
      * (-debt, no cash), every advance_use (-debt, no cash), every cash

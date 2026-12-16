@@ -32,15 +32,16 @@ class Product
         string $search = '',
         int $page = 1,
         int $perPage = 20,
-        string $status = ''
+        string $status = '',
+        int $categoryId = 0
     ): array {
         $db     = Database::getInstance();
         $offset = ($page - 1) * $perPage;
-        $where  = 'company_id = ?';
+        $where  = 'p.company_id = ?';
         $params = [$companyId];
 
         if ($search !== '') {
-            $where   .= ' AND (name LIKE ? OR barcode LIKE ? OR sku LIKE ?)';
+            $where   .= ' AND (p.name LIKE ? OR p.barcode LIKE ? OR p.sku LIKE ?)';
             $like     = '%' . $search . '%';
             $params[] = $like;
             $params[] = $like;
@@ -48,11 +49,16 @@ class Product
         }
 
         if (in_array($status, ['active', 'inactive'], true)) {
-            $where   .= ' AND status = ?';
+            $where   .= ' AND p.status = ?';
             $params[] = $status;
         }
 
-        $total = $db->prepare("SELECT COUNT(*) FROM products WHERE {$where}");
+        if ($categoryId > 0) {
+            $where   .= ' AND p.category_id = ?';
+            $params[] = $categoryId;
+        }
+
+        $total = $db->prepare("SELECT COUNT(*) FROM products p WHERE {$where}");
         $total->execute($params);
         $totalCount = (int)$total->fetchColumn();
 
@@ -61,25 +67,32 @@ class Product
         $limitParams[] = $offset;
 
         $rows = $db->prepare(
-            "SELECT * FROM products WHERE {$where} ORDER BY name ASC LIMIT ? OFFSET ?"
+            "SELECT p.*, cat.name AS category_name FROM products p
+             LEFT JOIN categories cat ON cat.id = p.category_id
+             WHERE {$where} ORDER BY p.name ASC LIMIT ? OFFSET ?"
         );
         $rows->execute($limitParams);
 
         return [
-            'items'     => $rows->fetchAll(),
-            'total'     => $totalCount,
-            'page'      => $page,
-            'per_page'  => $perPage,
-            'last_page' => max(1, (int)ceil($totalCount / max(1, $perPage))),
-            'search'    => $search,
-            'status'    => $status,
+            'items'       => $rows->fetchAll(),
+            'total'       => $totalCount,
+            'page'        => $page,
+            'per_page'    => $perPage,
+            'last_page'   => max(1, (int)ceil($totalCount / max(1, $perPage))),
+            'search'      => $search,
+            'status'      => $status,
+            'category_id' => $categoryId,
         ];
     }
 
     public static function findForCompany(int $id, int $companyId): ?array
     {
         $db = Database::getInstance();
-        $st = $db->prepare('SELECT * FROM products WHERE id = ? AND company_id = ? LIMIT 1');
+        $st = $db->prepare(
+            'SELECT p.*, cat.name AS category_name FROM products p
+             LEFT JOIN categories cat ON cat.id = p.category_id
+             WHERE p.id = ? AND p.company_id = ? LIMIT 1'
+        );
         $st->execute([$id, $companyId]);
         return $st->fetch() ?: null;
     }
@@ -89,19 +102,22 @@ class Product
         $db = Database::getInstance();
         $db->prepare(
             "INSERT INTO products
-             (company_id, name, sku, barcode, unit, purchase_price, sale_price, stock_quantity, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')"
+             (company_id, category_id, name, sku, barcode, unit, purchase_price, sale_price, stock_quantity, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')"
         )->execute([
             $companyId,
+            self::nullableCategoryId($data['category_id'] ?? null),
             $data['name'],
             $data['sku'] !== '' ? $data['sku'] : null,
             $data['barcode'] !== '' ? $data['barcode'] : null,
             self::normalizeUnit($data['unit'] ?? 'шт'),
             self::nullableDecimal($data['purchase_price'] ?? null, 2),
             self::decimal($data['sale_price'] ?? 0, 2),
-            self::decimal($data['stock_quantity'] ?? 0, 3),
+            $qty = self::decimal($data['stock_quantity'] ?? 0, 3),
         ]);
-        return (int)$db->lastInsertId();
+        $id = (int)$db->lastInsertId();
+        \App\Models\Warehouse::syncProductStock($companyId, $id, $qty);
+        return $id;
     }
 
     public static function update(int $id, int $companyId, array $data): bool
@@ -113,24 +129,32 @@ class Product
         $db = Database::getInstance();
         $db->prepare(
             "UPDATE products
-             SET name = ?, sku = ?, barcode = ?, unit = ?, purchase_price = ?,
+             SET name = ?, category_id = ?, sku = ?, barcode = ?, unit = ?, purchase_price = ?,
                  sale_price = ?, stock_quantity = ?, status = ?, updated_at = NOW()
              WHERE id = ? AND company_id = ?"
         )->execute([
             $data['name'],
+            self::nullableCategoryId($data['category_id'] ?? null),
             $data['sku'] !== '' ? $data['sku'] : null,
             $data['barcode'] !== '' ? $data['barcode'] : null,
             self::normalizeUnit($data['unit'] ?? 'шт'),
             self::nullableDecimal($data['purchase_price'] ?? null, 2),
             self::decimal($data['sale_price'] ?? 0, 2),
-            self::decimal($data['stock_quantity'] ?? 0, 3),
+            $qty = self::decimal($data['stock_quantity'] ?? 0, 3),
             in_array($data['status'] ?? 'active', ['active', 'inactive'], true)
                 ? $data['status']
                 : 'active',
             $id,
             $companyId,
         ]);
+        \App\Models\Warehouse::syncProductStock($companyId, $id, $qty);
         return true;
+    }
+
+    private static function nullableCategoryId(mixed $value): ?int
+    {
+        $id = (int)($value ?? 0);
+        return $id > 0 ? $id : null;
     }
 
     public static function search(int $companyId, string $q, int $limit = 10): array
@@ -138,7 +162,7 @@ class Product
         $db   = Database::getInstance();
         $like = '%' . $q . '%';
         $st   = $db->prepare(
-            "SELECT id, name, unit, sale_price, stock_quantity, sku, barcode
+            "SELECT id, name, unit, sale_price, purchase_price, stock_quantity, sku, barcode
              FROM products
              WHERE company_id = ?
                AND status = 'active'

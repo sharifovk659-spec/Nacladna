@@ -9,6 +9,9 @@ storage/maintenance.flag
 id_rsa
 id_rsa.pub
 
+# Design reference archive (287 approved SAVFIN mockups, local-only — not shipped, not public)
+design-reference/
+
 # Dependencies
 vendor/
 node_modules/
