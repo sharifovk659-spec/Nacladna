@@ -1,21 +1,33 @@
 /* Nakladna Cloud — Main JS */
 'use strict';
 
-// Mobile menu toggle (overlay drawer on mobile)
+// Mobile "Ещё" menu toggle (overlay drawer on mobile)
 (function () {
-  const btn = document.getElementById('menuToggle');
+  const btn = document.getElementById('moreToggle');
   const sidebar = document.querySelector('.sidebar');
   if (!btn || !sidebar) return;
-  btn.addEventListener('click', () => {
-    sidebar.classList.toggle('open');
-    document.body.classList.toggle('sidebar-open', sidebar.classList.contains('open'));
+
+  function setOpen(open) {
+    sidebar.classList.toggle('open', open);
+    document.body.classList.toggle('sidebar-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.classList.toggle('active', open);
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    setOpen(!sidebar.classList.contains('open'));
   });
   document.addEventListener('click', (e) => {
-    if (sidebar.classList.contains('open') && !sidebar.contains(e.target) && e.target !== btn) {
-      sidebar.classList.remove('open');
-      document.body.classList.remove('sidebar-open');
+    if (sidebar.classList.contains('open') && !sidebar.contains(e.target) && e.target !== btn && !btn.contains(e.target)) {
+      setOpen(false);
     }
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebar.classList.contains('open')) setOpen(false);
+  });
+  const closeBtn = sidebar.querySelector('.sidebar-close');
+  if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
 })();
 
 // Flash message auto-hide

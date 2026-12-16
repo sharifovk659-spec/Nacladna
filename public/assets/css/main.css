@@ -72,6 +72,24 @@ body {
   color: var(--gray-900);
   border-bottom: 1px solid var(--gray-100);
 }
+.sidebar-logo .logo-text { flex: 1; }
+.sidebar-close {
+  display: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 6px;
+  color: var(--gray-500);
+}
+.sidebar-close svg { width: 20px; height: 20px; }
+.nav-group-label {
+  padding: 14px 20px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--gray-400);
+}
 .sidebar-logo .logo-icon {
   width: 36px; height: 36px; border-radius: 10px; background: var(--green-light); color: var(--green);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -128,24 +146,6 @@ body {
   padding: 0 16px;
 }
 
-.menu-toggle {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.menu-toggle span {
-  display: block;
-  width: 22px;
-  height: 2px;
-  background: var(--gray-700);
-  border-radius: 2px;
-}
-
 .page-title {
   flex: 1;
   font-size: 17px;
@@ -160,9 +160,13 @@ body {
 }
 
 .notif-btn {
-  font-size: 20px;
+  display: flex;
+  color: var(--gray-600);
   text-decoration: none;
 }
+.notif-btn svg { width: 22px; height: 22px; }
+
+.avatar-link { display: flex; }
 
 .avatar {
   width: 34px;
@@ -212,6 +216,7 @@ body {
   .sidebar.open {
     transform: translateX(0);
   }
+  .sidebar-close { display: flex; }
   body.sidebar-open {
     overflow: hidden;
   }
@@ -268,25 +273,6 @@ body.tg-webapp .top-header {
 .bn-icon { font-size: 22px; display:flex; }
 .bn-icon svg { width:22px; height:22px; }
 .bn-label { font-size: 11px; }
-
-.bn-create {
-  flex: 0 0 60px;
-}
-
-.bn-plus {
-  width: 52px;
-  height: 52px;
-  background: var(--green);
-  color: white;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  font-weight: 300;
-  box-shadow: 0 4px 12px rgba(34,197,94,.4);
-  margin-top: -16px;
-}
 
 /* ---- Cards ---- */
 .card {
@@ -739,7 +725,7 @@ table.data-table tr:hover td { background: var(--gray-50); }
     padding-bottom: 32px;
   }
 
-  .menu-toggle { display: none; }
+  .sidebar-close { display: none; }
 
   .page-body {
     padding: 24px 32px;

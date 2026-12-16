@@ -1,15 +1,16 @@
 <header class="top-header">
-  <button class="menu-toggle" id="menuToggle" aria-label="Меню">
-    <span></span><span></span><span></span>
-  </button>
   <h1 class="page-title"><?= htmlspecialchars($pageTitle ?? 'Главная') ?></h1>
   <div class="header-actions">
-    <a href="/subscription" class="notif-btn" title="Подписка">🔔</a>
+    <a href="/subscription" class="notif-btn" title="Подписка" aria-label="Подписка">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10zM10 21h4"/></svg>
+    </a>
+    <a href="/profile" class="avatar-link" title="Профиль" aria-label="Профиль">
     <?php if (!empty($_SESSION['user']['photo_url'])): ?>
     <img src="<?= htmlspecialchars($_SESSION['user']['photo_url']) ?>" class="avatar" alt="avatar">
     <?php else: ?>
     <div class="avatar-placeholder"><?= mb_substr($_SESSION['user']['first_name'] ?? 'U', 0, 1) ?></div>
     <?php endif; ?>
+    </a>
   </div>
 </header>
 <?php
