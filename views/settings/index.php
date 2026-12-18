@@ -21,7 +21,7 @@
           <?php endif; ?>
         </div>
         <div class="settings-logo-actions">
-          <input type="file" name="logo" id="logoInput" class="form-control" accept="image/jpeg,image/png,image/webp">
+          <input type="file" name="logo" id="logoInput" aria-label="Логотип компании" class="form-control" accept="image/jpeg,image/png,image/webp">
           <p class="form-hint">JPEG, PNG или WebP · до 2 MB</p>
           <?php if ($logoUrl): ?>
             <label class="settings-remove-logo">

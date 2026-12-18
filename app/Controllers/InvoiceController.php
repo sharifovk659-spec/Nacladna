@@ -202,6 +202,47 @@ class InvoiceController
 
     public function pdf(string $id): void
     {
+        [$invoice, $items, $company, , , $orderNumber, $agentName] = $this->loadInvoiceForPdf($id);
+
+        $pdf = new PdfService();
+        $pdf->generate($invoice, $items, $company, null, null, $orderNumber, $agentName);
+    }
+
+    public function print(string $id): void
+    {
+        $this->pdf($id);
+    }
+
+    public function downloadPdf(string $id): void
+    {
+        [$invoice, $items, $company, , , $orderNumber, $agentName] = $this->loadInvoiceForPdf($id);
+
+        $pdf = new PdfService();
+        $pdf->download($invoice, $items, $company, null, null, $orderNumber, $agentName);
+    }
+
+    public function sendTelegram(string $id): void
+    {
+        CompanyMiddleware::check();
+        PermissionMiddleware::require('invoices.print');
+        Csrf::verifyRequest();
+
+        [$invoice, $items, $company, , , $orderNumber, $agentName] = $this->loadInvoiceForPdf($id);
+
+        $pdf = new PdfService();
+        $bytes = $pdf->renderInvoiceBytes($invoice, $items, $company, null, null, $orderNumber, $agentName);
+
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $ok = \App\Services\TelegramDocumentSender::sendToUser(
+            $userId, $bytes, 'invoice-' . $invoice['invoice_number'] . '.pdf',
+            'Накладная № ' . $invoice['invoice_number']
+        );
+        Response::json(['ok' => $ok]);
+    }
+
+    /** @return array{0:array,1:array,2:array,3:?string,4:?string,5:?string,6:?string} */
+    private function loadInvoiceForPdf(string $id): array
+    {
         CompanyMiddleware::check();
         PermissionMiddleware::require('invoices.print');
         $companyId = CompanyMiddleware::companyId();
@@ -214,18 +255,32 @@ class InvoiceController
         $company->execute([$companyId]);
         $company = $company->fetch();
 
+        // Still synced so the public QR-share link (Invoice show page's
+        // "Поделиться") keeps working — just no longer rendered on the
+        // printed document itself (not part of the approved print mockups).
         $qr = InvoiceQrCode::syncForInvoice((int)$id, $companyId);
         $qrImageDataUri = $qr
             ? InvoiceQrCode::imageDataUri($qr['qr_image_path'] ?? null, (string)$qr['public_url'])
             : null;
 
-        $pdf = new PdfService();
-        $pdf->generate($invoice, $items, $company, $qrImageDataUri, $qr['public_url'] ?? null);
-    }
+        $orderNumber = null;
+        $agentName = null;
+        if (($invoice['source_type'] ?? '') === 'agent_order' && !empty($invoice['source_id'])) {
+            $ord = $db->prepare(
+                "SELECT ao.order_number, cu.display_name AS agent_name
+                 FROM agent_orders ao
+                 JOIN company_users cu ON cu.id = ao.agent_id
+                 WHERE ao.id=? AND ao.company_id=? LIMIT 1"
+            );
+            $ord->execute([(int)$invoice['source_id'], $companyId]);
+            $ordRow = $ord->fetch();
+            if ($ordRow) {
+                $orderNumber = $ordRow['order_number'] ?: null;
+                $agentName   = $ordRow['agent_name'] ?: null;
+            }
+        }
 
-    public function print(string $id): void
-    {
-        $this->pdf($id);
+        return [$invoice, $items, $company, $qrImageDataUri, $qr['public_url'] ?? null, $orderNumber, $agentName];
     }
 
     /** Public read-only invoice page (QR link). No authentication. */

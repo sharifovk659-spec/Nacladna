@@ -190,7 +190,7 @@ class InvoiceQrCode
     public static function imageDataUri(?string $relativePath, string $fallbackUrl): string
     {
         if ($relativePath) {
-            $full = ROOT_DIR . '/' . ltrim($relativePath, '/');
+            $full = self::rootDir() . '/' . ltrim($relativePath, '/');
             if (is_file($full)) {
                 $b64 = base64_encode((string)file_get_contents($full));
                 return 'data:image/png;base64,' . $b64;
@@ -213,12 +213,12 @@ class InvoiceQrCode
                 ->validateResult(false)
                 ->build();
 
-            $dir = ROOT_DIR . "/storage/qrcodes/{$companyId}";
+            $dir = self::rootDir() . "/storage/qrcodes/{$companyId}";
             if (!is_dir($dir)) {
                 mkdir($dir, 0755, true);
             }
             $relative = "storage/qrcodes/{$companyId}/invoice-{$invoiceId}-{$uuid}.png";
-            file_put_contents(ROOT_DIR . '/' . $relative, $result->getString());
+            file_put_contents(self::rootDir() . '/' . $relative, $result->getString());
             return $relative;
         } catch (\Throwable $e) {
             Logger::error('QR image save failed: ' . $e->getMessage());
@@ -241,5 +241,11 @@ class InvoiceQrCode
         $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
         $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+
+    /** ROOT_DIR is defined by public/index.php only; CLI/bot entry points may not define it. */
+    private static function rootDir(): string
+    {
+        return defined('ROOT_DIR') ? \ROOT_DIR : dirname(__DIR__, 2);
     }
 }

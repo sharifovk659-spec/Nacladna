@@ -32,7 +32,9 @@ class CompanyUser
         }
         $db = Database::getInstance();
         $st = $db->prepare(
-            'SELECT cu.*, u.first_name, u.last_name, u.telegram_username, u.telegram_id, u.last_login_at
+            'SELECT cu.*, u.first_name, u.last_name, u.telegram_username, u.telegram_id, u.last_login_at,
+                    (SELECT MAX(al.created_at) FROM activity_logs al
+                     WHERE al.company_id = cu.company_id AND al.user_id = cu.user_id) AS last_activity_at
              FROM company_users cu
              INNER JOIN users u ON u.id = cu.user_id
              WHERE cu.id = ? AND cu.company_id = ?
@@ -46,9 +48,10 @@ class CompanyUser
     /**
      * @return list<array<string, mixed>>
      */
-    public static function listForCompany(int $companyId): array
+    public static function listForCompany(int $companyId, ?string $role = null): array
     {
         $db = Database::getInstance();
+        $roleFilter = $role !== null ? 'AND cu.role = ?' : '';
         $st = $db->prepare(
             "SELECT cu.id, cu.company_id, cu.user_id, cu.display_name, cu.role, cu.status, cu.created_at,
                     u.first_name, u.last_name, u.telegram_username, u.telegram_id, u.last_login_at,
@@ -56,10 +59,10 @@ class CompanyUser
                      WHERE al.company_id = cu.company_id AND al.user_id = cu.user_id) AS last_activity_at
              FROM company_users cu
              INNER JOIN users u ON u.id = cu.user_id
-             WHERE cu.company_id = ?
-             ORDER BY FIELD(cu.role, 'owner','admin','manager','cashier','accountant'), cu.id ASC"
+             WHERE cu.company_id = ? {$roleFilter}
+             ORDER BY FIELD(cu.role, 'owner','admin','manager','cashier','accountant','sales_agent'), cu.id ASC"
         );
-        $st->execute([$companyId]);
+        $st->execute($role !== null ? [$companyId, $role] : [$companyId]);
         return $st->fetchAll() ?: [];
     }
 

@@ -188,6 +188,9 @@ class Invoice
                 $db->commit();
                 return true;
             }
+            if (($invoice['source_type'] ?? null) === 'agent_order') {
+                throw new \RuntimeException('Отмена накладной по заказу агента пока не поддерживается.');
+            }
 
             // SM-01: cancel allowed only when Σ REAL MONEY received = 0.
             // Return credit and reversal rows are ledger adjustments, not cash,
@@ -252,6 +255,10 @@ class Invoice
         $invoice = self::findForUpdate($invoiceId, $companyId);
         if (!$invoice) {
             throw new \RuntimeException('Накладная не найдена.');
+        }
+
+        if (($invoice['source_type'] ?? null) === 'agent_order' && $invoice['status'] !== 'cancelled') {
+            throw new \RuntimeException('Удаление накладной по заказу агента пока не поддерживается.');
         }
 
         $db->beginTransaction();
@@ -611,6 +618,9 @@ class Invoice
             $data['notes'] !== '' ? $data['notes'] : null,
             $userId,
         ]);
+        \App\Services\FinanceService::creditClientPayment(
+            $db, $companyId, (string)$data['payment_method'], self::decimal((float)$data['paid_amount']), $userId, (int)$db->lastInsertId()
+        );
     }
 
     /** On edit: append only positive paid delta; never wipe debt payment history. */
@@ -641,6 +651,9 @@ class Invoice
             'Корректировка оплаты при редактировании',
             $userId,
         ]);
+        \App\Services\FinanceService::creditClientPayment(
+            $db, $companyId, (string)$data['payment_method'], self::decimal($delta), $userId, (int)$db->lastInsertId()
+        );
     }
 
     private static function reserveInvoiceNumber(\PDO $db, int $companyId): string

@@ -40,6 +40,7 @@
 </script>
 </head>
 <body class="<?= isset($bodyClass) ? htmlspecialchars($bodyClass) : '' ?>">
+<a href="#main" class="skip-link">Перейти к содержимому</a>
 
 <?php if (!isset($hideNav) || !$hideNav): ?>
 <?php require __DIR__ . '/sidebar.php'; ?>
@@ -50,9 +51,9 @@
   <?php require __DIR__ . '/header.php'; ?>
   <?php endif; ?>
 
-  <div class="page-body">
+  <main id="main" class="page-body" tabindex="-1">
     <?= $content ?? '' ?>
-  </div>
+  </main>
 </div>
 
 <?php if (!isset($hideBottomNav) || !$hideBottomNav): ?>

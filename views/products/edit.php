@@ -69,7 +69,7 @@
 
     <div class="form-group">
       <label class="form-label">Статус</label>
-      <select name="status" class="form-control">
+      <select name="status" aria-label="Статус" class="form-control">
         <option value="active"   <?= $product['status'] === 'active'   ? 'selected' : '' ?>>Активен</option>
         <option value="inactive" <?= $product['status'] === 'inactive' ? 'selected' : '' ?>>Неактивен</option>
       </select>

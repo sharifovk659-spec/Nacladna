@@ -24,6 +24,11 @@ use App\Controllers\SubscriptionController;
 use App\Controllers\ProfileController;
 use App\Controllers\SettingsController;
 use App\Controllers\EmployeeController;
+use App\Controllers\AgentController;
+use App\Controllers\AgentCabinetController;
+use App\Controllers\FinanceController;
+use App\Controllers\ExpenseController;
+use App\Controllers\FinanceReportController;
 use App\Controllers\JoinController;
 use App\Controllers\MediaController;
 use App\Controllers\Admin\AdminAuthController;
@@ -101,11 +106,15 @@ $router->get('/suppliers/create',    [SupplierController::class, 'create']);
 $router->post('/suppliers',          [SupplierController::class, 'store']);
 $router->get('/suppliers/{id}',      [SupplierController::class, 'show']);
 $router->get('/suppliers/{id}/edit', [SupplierController::class, 'edit']);
+$router->post('/suppliers/{id}/pay', [SupplierController::class, 'pay']);
+$router->post('/suppliers/{id}/payments/{paymentId}/reverse', [SupplierController::class, 'reversePayment']);
 $router->post('/suppliers/{id}',     [SupplierController::class, 'update']);
 
 $router->get('/purchases',           [PurchaseController::class, 'index']);
 $router->get('/purchases/create',    [PurchaseController::class, 'create']);
 $router->get('/purchases/{id}',      [PurchaseController::class, 'show']);
+$router->get('/purchases/{id}/pdf',  [PurchaseController::class, 'pdf']);
+$router->post('/purchases/{id}/send-telegram', [PurchaseController::class, 'sendTelegram']);
 
 $router->get('/stock',                           [StockController::class, 'index']);
 $router->get('/stock/products/{id}/movements',   [StockController::class, 'productMovements']);
@@ -127,7 +136,9 @@ $router->get('/invoices/{id}',       [InvoiceController::class, 'show']);
 $router->get('/invoices/{id}/edit',  [InvoiceController::class, 'edit']);
 $router->post('/invoices/{id}',      [InvoiceController::class, 'update']);
 $router->get('/invoices/{id}/pdf',   [InvoiceController::class, 'pdf']);
+$router->get('/invoices/{id}/pdf/download', [InvoiceController::class, 'downloadPdf']);
 $router->get('/invoices/{id}/print', [InvoiceController::class, 'print']);
+$router->post('/invoices/{id}/send-telegram', [InvoiceController::class, 'sendTelegram']);
 $router->post('/invoices/{id}/duplicate', [InvoiceController::class, 'duplicate']);
 $router->post('/invoices/{id}/cancel',    [InvoiceController::class, 'cancel']);
 $router->post('/invoices/{id}/delete',    [InvoiceController::class, 'destroy']);
@@ -162,6 +173,82 @@ $router->post('/employees',                   [EmployeeController::class, 'store
 $router->get('/employees/{id}/edit',          [EmployeeController::class, 'edit']);
 $router->post('/employees/{id}',            [EmployeeController::class, 'update']);
 $router->post('/employees/invites/{id}/revoke', [EmployeeController::class, 'revokeInvite']);
+
+// Finance (Phase 10) — cash register, expenses
+$router->get('/finance',                 [FinanceController::class, 'index']);
+$router->get('/finance/ledger',          [FinanceController::class, 'ledger']);
+$router->get('/finance/deposit',         [FinanceController::class, 'depositForm']);
+$router->post('/finance/deposit',        [FinanceController::class, 'deposit']);
+$router->get('/finance/withdraw',        [FinanceController::class, 'withdrawForm']);
+$router->post('/finance/withdraw',       [FinanceController::class, 'withdraw']);
+$router->get('/finance/reconcile',       [FinanceController::class, 'reconcileForm']);
+$router->post('/finance/reconcile',      [FinanceController::class, 'reconcile']);
+$router->get('/finance/result',          [FinanceReportController::class, 'result']);
+$router->get('/reports/aging',           [FinanceReportController::class, 'aging']);
+$router->get('/reports/breakdown',       [FinanceReportController::class, 'breakdown']);
+$router->get('/expenses',                [ExpenseController::class, 'index']);
+$router->get('/expenses/create',         [ExpenseController::class, 'create']);
+$router->post('/expenses',               [ExpenseController::class, 'store']);
+$router->get('/expenses/{id}',           [ExpenseController::class, 'show']);
+$router->post('/expenses/{id}/reverse',  [ExpenseController::class, 'reverse']);
+
+// Sales agents (Phase 09.1 — owner/admin management)
+$router->get('/agents',                      [AgentController::class, 'index']);
+$router->get('/agents/create',               [AgentController::class, 'create']);
+$router->post('/agents',                     [AgentController::class, 'store']);
+$router->get('/agents/stock',                [AgentController::class, 'allStock']);
+$router->get('/agents/{id}',                 [AgentController::class, 'show']);
+$router->get('/agents/{id}/edit',            [AgentController::class, 'edit']);
+$router->post('/agents/{id}',                [AgentController::class, 'update']);
+$router->post('/agents/{id}/status',         [AgentController::class, 'setStatus']);
+$router->post('/agents/invites/{id}/revoke', [AgentController::class, 'revokeInvite']);
+$router->get('/agents/{id}/clients',                 [AgentController::class, 'clients']);
+$router->get('/agents/{id}/clients/search',          [AgentController::class, 'searchUnassignedClients']);
+$router->post('/agents/{id}/clients',                [AgentController::class, 'assignClient']);
+$router->post('/agents/{id}/clients/{clientId}/remove', [AgentController::class, 'unassignClient']);
+$router->get('/agents/{id}/routes',                  [AgentController::class, 'routes']);
+$router->post('/agents/{id}/routes',                 [AgentController::class, 'createRoute']);
+$router->get('/agents/{id}/routes/{routeId}',         [AgentController::class, 'showRoute']);
+$router->post('/agents/{id}/routes/{routeId}/visits', [AgentController::class, 'addRouteVisit']);
+$router->post('/agents/{id}/routes/{routeId}/visits/{visitId}/remove', [AgentController::class, 'removeRouteVisit']);
+$router->get('/agents/{id}/stock',           [AgentController::class, 'stock']);
+$router->post('/agents/{id}/stock/handover', [AgentController::class, 'createHandover']);
+$router->post('/agents/{id}/stock/return',   [AgentController::class, 'createReturn']);
+$router->get('/agents/{id}/cash',            [AgentController::class, 'cash']);
+$router->post('/agents/{id}/cash/handovers/{handoverId}/confirm', [AgentController::class, 'confirmCashHandover']);
+$router->get('/agents/{id}/commission',      [AgentController::class, 'commission']);
+$router->post('/agents/{id}/commission/rate', [AgentController::class, 'setCommissionRate']);
+$router->post('/agents/{id}/commission/payout', [AgentController::class, 'recordCommissionPayout']);
+$router->get('/agents/{id}/report',          [AgentController::class, 'report']);
+
+// Agent's own mobile cabinet (Phase 09.1)
+$router->get('/agent',                       [AgentCabinetController::class, 'home']);
+$router->get('/agent/clients',               [AgentCabinetController::class, 'clients']);
+$router->get('/agent/route',                 [AgentCabinetController::class, 'route']);
+$router->get('/agent/visits/{visitId}',      [AgentCabinetController::class, 'visit']);
+$router->post('/agent/visits/{visitId}/status', [AgentCabinetController::class, 'setVisitStatus']);
+
+// Agent's own mobile cabinet (Phase 09.3 — stock; Phase 09.4 — orders)
+$router->get('/agent/stock',                 [AgentCabinetController::class, 'stock']);
+$router->post('/agent/handovers/{transferId}/confirm', [AgentCabinetController::class, 'confirmHandover']);
+$router->get('/agent/orders',                [AgentCabinetController::class, 'orders']);
+$router->get('/agent/orders/new',            [AgentCabinetController::class, 'newOrder']);
+$router->post('/agent/orders',               [AgentCabinetController::class, 'createOrder']);
+$router->get('/agent/orders/search-products', [AgentCabinetController::class, 'searchMyProducts']);
+$router->get('/agent/orders/{orderId}',      [AgentCabinetController::class, 'showOrder']);
+$router->post('/agent/orders/{orderId}/confirm', [AgentCabinetController::class, 'confirmOrder']);
+$router->post('/agent/orders/{orderId}/start-delivery', [AgentCabinetController::class, 'startDeliveryOrder']);
+$router->post('/agent/orders/{orderId}/deliver', [AgentCabinetController::class, 'deliverOrder']);
+$router->post('/agent/orders/{orderId}/cancel', [AgentCabinetController::class, 'cancelOrder']);
+$router->get('/agent/orders/{orderId}/return', [AgentCabinetController::class, 'returnForm']);
+$router->post('/agent/orders/{orderId}/return', [AgentCabinetController::class, 'submitReturn']);
+
+$router->get('/agent/cash',                  [AgentCabinetController::class, 'cash']);
+$router->post('/agent/cash/collect',         [AgentCabinetController::class, 'collectPayment']);
+$router->post('/agent/cash/handover',        [AgentCabinetController::class, 'requestHandover']);
+
+$router->get('/agent/commission',            [AgentCabinetController::class, 'commission']);
+$router->get('/agent/report',                [AgentCabinetController::class, 'report']);
 
 // Admin
 $router->get('/admin',               [AdminAuthController::class, 'loginPage']);
@@ -201,6 +288,8 @@ $router->post('/api/invoices/{id}/duplicate', [InvoiceController::class, 'apiDup
 $router->get('/api/invoices/{id}/share',      [InvoiceController::class, 'apiShare']);
 $router->get('/api/invoices/{id}/returns',    [ReturnController::class, 'invoiceReturns']);
 $router->get('/api/returns/{id}',             [ReturnController::class, 'show']);
+$router->get('/returns/{id}/pdf',             [ReturnController::class, 'pdf']);
+$router->post('/returns/{id}/send-telegram',  [ReturnController::class, 'sendTelegram']);
 $router->post('/api/returns',                 [ReturnController::class, 'apiStore']);
 
 // Phase 07.4 — Advances & Cash Refunds

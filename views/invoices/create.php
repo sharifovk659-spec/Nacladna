@@ -59,11 +59,11 @@ $submitLabel = $isEdit ? 'Сохранить накладную' : 'Создат
       </div>
       <div class="form-group">
         <label class="form-label">Дата накладной</label>
-        <input type="date" id="invoiceDate" class="form-control" value="<?= htmlspecialchars($initialDate) ?>">
+        <input type="date" id="invoiceDate" aria-label="Дата накладной" class="form-control" value="<?= htmlspecialchars($initialDate) ?>">
       </div>
       <div class="form-group">
         <label class="form-label">Срок оплаты</label>
-        <input type="date" id="dueDate" class="form-control" value="<?= htmlspecialchars($initialDue) ?>">
+        <input type="date" id="dueDate" aria-label="Срок оплаты" class="form-control" value="<?= htmlspecialchars($initialDue) ?>">
       </div>
       <div class="search-bar" style="margin-bottom:12px;">
         <span class="search-icon">🔍</span>

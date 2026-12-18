@@ -26,7 +26,8 @@ RewriteRule ^ index.php [L]
 
 # Security headers
 Header always set X-Content-Type-Options nosniff
-Header always set X-Frame-Options SAMEORIGIN
+# X-Frame-Options is set per route in public/index.php (PHASE 12): SAMEORIGIN for /admin*, CSP frame-ancestors (Telegram origins + self) for the CRM/Mini App.
+# A blanket XFO header here would block Telegram Web's iframe regardless of the CSP.
 Header always set X-XSS-Protection "1; mode=block"
 Header always set Referrer-Policy strict-origin-when-cross-origin
 

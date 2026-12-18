@@ -68,10 +68,34 @@ function sb_active(string $path, string $prefix): string
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5c0-1.4 1.3-2.5 3-2.5s3 1 3 2.2c0 2.8-6 1.3-6 4.1 0 1.3 1.3 2.2 3 2.2s3-1 3-2.3"/></svg></span> Долги
     </a>
 
+    <?php if (\App\Middleware\PermissionMiddleware::can('reports.view')): ?>
+    <a href="/reports/aging" class="nav-item <?= sb_active($sbPath, '/reports/aging') ?>">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span> Возраст долгов
+    </a>
+    <a href="/reports/breakdown" class="nav-item <?= sb_active($sbPath, '/reports/breakdown') ?>">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span> Продажи по разрезам
+    </a>
+    <?php endif; ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('finance.view')): ?>
+    <a href="/finance" class="nav-item <?= sb_active($sbPath, '/finance') ?>">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span> Касса
+    </a>
+    <?php endif; ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('expenses.view')): ?>
+    <a href="/expenses" class="nav-item <?= sb_active($sbPath, '/expenses') ?>">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M9 14h6"/></svg></span> Расходы
+    </a>
+    <?php endif; ?>
+
     <div class="nav-group-label">Управление</div>
     <?php if (\App\Middleware\PermissionMiddleware::can('employees.view')): ?>
     <a href="/employees" class="nav-item <?= sb_active($sbPath, '/employees') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span> Сотрудники
+    </a>
+    <?php endif; ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('agents.view')): ?>
+    <a href="/agents" class="nav-item <?= sb_active($sbPath, '/agents') ?>">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg></span> Агенты
     </a>
     <?php endif; ?>
     <?php if (\App\Middleware\PermissionMiddleware::can('settings.view')): ?>

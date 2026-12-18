@@ -20,7 +20,7 @@
     </div>
     <div class="form-group">
       <label class="form-label">Статус</label>
-      <select name="status" class="form-control">
+      <select name="status" aria-label="Статус" class="form-control">
         <option value="active"   <?= $warehouse['status'] === 'active'   ? 'selected' : '' ?>>Активен</option>
         <option value="inactive" <?= $warehouse['status'] === 'inactive' ? 'selected' : '' ?>>Неактивен</option>
       </select>

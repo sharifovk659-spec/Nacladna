@@ -240,41 +240,56 @@ class AdvanceServiceIntegrationTest extends TestCase
         $this->assertStringStartsWith('REF-', $r['refund_number']);
     }
 
-    /** R-075 (Phase 07.6) — cash refunds via the physical till are refused: no cash_accounts ledger exists to verify the balance. */
-    public function testCashRefundMethodCashRefusedKassaUnverified(): void
+    /** PHASE 10.1 — R-075 lifted: cash refunds are checked against the real till ledger. */
+    public function testCashRefundBlockedWhenTillHasLessCash(): void
     {
         $inv = $this->sell(1, 1000.0, 'cr-kassa');
+        $acct = \App\Models\CashAccount::defaultForCompany(self::$companyId);
+        $before = \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']);
+        $tooMuch = bcadd($before, '500', 2);
         try {
             CashRefundService::issue(
                 self::$companyId, self::$clientId, $inv, null,
-                '100', 'cash', 'client wants cash back',
+                $tooMuch, 'cash', 'client wants cash back',
                 self::$userId, self::$userId2, 'cr-kassa-' . microtime(true)
             );
-            $this->fail('Expected CashRefundException for method=cash');
+            $this->fail('Expected CashRefundException KASSA_INSUFFICIENT');
         } catch (CashRefundException $e) {
-            $this->assertSame(CashRefundService::ERR_KASSA_UNVERIFIED, $e->getTag());
+            $this->assertSame(CashRefundService::ERR_KASSA_INSUFFICIENT, $e->getTag());
         }
+        $this->assertSame($before, \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']), 'failed refund must not move the till');
     }
 
-    /** Same gate inside ReturnService's cash_refund overflow strategy. */
-    public function testReturnOverflowCashRefundMethodCashRefused(): void
+    public function testCashRefundFromTillDebitsTillExactlyOnce(): void
+    {
+        $inv = $this->sell(1, 1000.0, 'cr-kassa-ok');
+        $acct = \App\Models\CashAccount::defaultForCompany(self::$companyId);
+        $before = \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']);
+        $key = 'cr-kassa-ok-' . microtime(true);
+        $r = CashRefundService::issue(self::$companyId, self::$clientId, $inv, null, '100', 'cash', 'client wants cash back', self::$userId, self::$userId2, $key);
+        $r2 = CashRefundService::issue(self::$companyId, self::$clientId, $inv, null, '100', 'cash', 'client wants cash back', self::$userId, self::$userId2, $key);
+        $this->assertTrue($r2['duplicate']);
+        $this->assertSame(bcsub($before, '100', 2), \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']));
+    }
+
+    /** Same till check inside ReturnService's cash_refund overflow strategy. */
+    public function testReturnOverflowCashRefundDebitsTill(): void
     {
         $inv = $this->sell(2, 2000.0, 'ret-kassa');
         $itemId = $this->itemId($inv);
-        try {
-            ReturnService::create(self::$companyId, self::$userId, [
-                'source_invoice_id' => $inv,
-                'items' => [['source_invoice_item_id' => $itemId, 'quantity' => 1, 'condition' => 'intact']],
-                'overflow_strategy'   => 'cash_refund',
-                'refund_confirmed_by' => self::$userId2,
-                'refund_reason'       => 'client wants cash back',
-                'refund_method'       => 'cash',
-                'idempotency_key'     => 'ret-kassa-' . microtime(true),
-            ]);
-            $this->fail('Expected ReturnException for refund_method=cash');
-        } catch (\App\Services\ReturnException $e) {
-            $this->assertSame(ReturnService::ERR_KASSA_UNVERIFIED, $e->getTag());
-        }
+        $acct = \App\Models\CashAccount::defaultForCompany(self::$companyId);
+        $before = \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']);
+        $r = ReturnService::create(self::$companyId, self::$userId, [
+            'source_invoice_id' => $inv,
+            'items' => [['source_invoice_item_id' => $itemId, 'quantity' => 1, 'condition' => 'intact']],
+            'overflow_strategy'   => 'cash_refund',
+            'refund_confirmed_by' => self::$userId2,
+            'refund_reason'       => 'client wants cash back',
+            'refund_method'       => 'cash',
+            'idempotency_key'     => 'ret-kassa-' . microtime(true),
+        ]);
+        $this->assertArrayHasKey('id', $r);
+        $this->assertSame(bcsub($before, '1000', 2), \App\Models\CashAccount::balance(self::$companyId, (int)$acct['id']));
     }
 
     public function testCashRefundServiceRejectsShortReason(): void

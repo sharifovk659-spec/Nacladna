@@ -21,18 +21,20 @@ final class PermissionRegistry
         'settings.view', 'settings.edit',
         'subscription.view',
         'employees.view', 'employees.create', 'employees.edit', 'employees.disable', 'employees.permissions',
+        'agents.view', 'agents.create', 'agents.edit', 'agents.block',
+        'routes.view', 'routes.manage',
     ];
 
     /** Roles assignable to employees (never owner via invite). */
-    public const ASSIGNABLE_ROLES = ['admin', 'manager', 'cashier', 'accountant'];
+    public const ASSIGNABLE_ROLES = ['admin', 'manager', 'cashier', 'accountant', 'sales_agent'];
 
     public const ROLE_LABELS = [
         'owner' => 'Владелец',
-        
         'admin' => 'Администратор',
         'manager' => 'Менеджер',
         'cashier' => 'Кассир',
         'accountant' => 'Бухгалтер',
+        'sales_agent' => 'Торговый представитель',
     ];
 
     public static function isValidRole(string $role): bool

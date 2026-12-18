@@ -263,8 +263,14 @@ async function dashCashIn(page) {
         r.status === 422 && r.body.error === 'REFUND_CONFIRMER_REQUIRED', `status=${r.status} err=${r.body.error}`);
     }
     {
-      // R-075 (Phase 07.6) — till balance cannot be verified: refund_method='cash' must refuse.
+      // PHASE 10.1 — R-075 lifted: a cash refund is allowed only against the real till and debits it exactly once.
       const token = await csrf(page);
+      const tillOf = (pg) => pg.evaluate(async () => {
+        const h = await (await fetch('/finance')).text();
+        const m = h.match(/data-testid="company-cash-balance">([^<]+)</);
+        return m ? (m[1].replace(/[\s\u00a0]/g, '').match(/\d+(?:\.\d+)?/) || [null])[0] : null;
+      });
+      const tillBefore = await tillOf(page);
       const inv = await getJson(page, `/api/invoices/${invB}`);
       const items = inv.body?.items || inv.body?.invoice?.items || [];
       const itemId = Number(items[0]?.id || 0);
@@ -277,10 +283,12 @@ async function dashCashIn(page) {
         refund_method: 'cash',
         idempotency_key: 'advB-kassa-' + Date.now(),
       });
-      record('B.4 R-075: refund_method=cash refused (KASSA_UNVERIFIED)',
-        r.status === 422 && r.body.error === 'KASSA_UNVERIFIED', `status=${r.status} err=${r.body.error}`);
+      const tillAfter = await tillOf(page);
+      const refunded = Number(r.body.overflow_amount || 0);
+      record('B.4 R-075 lifted: cash refund paid out of the till (201) and till debited by exactly the refund',
+        r.status === 201 && refunded > 0 && Math.abs(Number(tillBefore) - Number(tillAfter) - refunded) < 0.005,
+        `status=${r.status} till ${tillBefore}->${tillAfter} refund=${refunded} err=${r.body.error}`);
     }
-
     // =========================================================================
     // SCENARIO C — safety: refuse strategy still blocks overflow, no negatives
     // =========================================================================

@@ -104,10 +104,12 @@ $id = (int)$invoice['id'];
   <?php endif; ?>
 
   <div class="inv-actions">
-    <a href="/invoices/<?= $id ?>/pdf" target="_blank" class="btn btn-primary inv-pdf-btn">📄 Скачать PDF</a>
+    <a href="/invoices/<?= $id ?>/pdf/download" class="btn btn-primary inv-pdf-btn">📄 Скачать PDF</a>
     <button type="button" class="inv-icon-btn" onclick="shareInvoice()" title="Поделиться">↗</button>
     <a href="/invoices/<?= $id ?>/print" target="_blank" class="inv-icon-btn" title="Печать">🖨</a>
+    <button type="button" class="inv-icon-btn" onclick="sendInvoiceTelegram(<?= $id ?>, this)" title="Отправить в Telegram">✈</button>
   </div>
+  <div id="telegramSendStatus" class="inv-returns-status" aria-live="polite"></div>
 
   <?php
     $returnsHistory = $returnsHistory ?? [];
@@ -196,6 +198,7 @@ $id = (int)$invoice['id'];
               <span class="inv-returns-date"><?= htmlspecialchars(date('d.m.Y H:i', strtotime((string)$r['created_at']))) ?></span>
               <span class="inv-returns-credit"><?= number_format((float)$r['total_credit'], 2, '.', ' ') ?> с.</span>
               <span class="inv-returns-lines"><?= (int)$r['lines_count'] ?> позиц.</span>
+              <a class="inv-returns-pdf" href="/returns/<?= (int)$r['id'] ?>/pdf" target="_blank" title="PDF возврата">📄</a>
             </div>
           <?php endforeach; ?>
         </div>
@@ -361,6 +364,24 @@ function copyPublicUrl() {
   el.select();
   el.setSelectionRange(0, 99999);
   navigator.clipboard.writeText(el.value).then(() => alert('Ссылка скопирована')).catch(() => {});
+}
+async function sendInvoiceTelegram(invoiceId, btn) {
+  const statusEl = document.getElementById('telegramSendStatus');
+  const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Отправка…';
+  try {
+    const resp = await fetch('/invoices/' + invoiceId + '/send-telegram', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (statusEl) statusEl.textContent = (resp.ok && data.ok) ? 'Отправлено в Telegram' : 'Не удалось отправить. Откройте бота в Telegram и повторите.';
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ошибка сети.';
+  } finally {
+    btn.disabled = false;
+  }
 }
 async function submitReturn(ev) {
   ev.preventDefault();

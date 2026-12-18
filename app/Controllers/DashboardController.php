@@ -14,6 +14,9 @@ class DashboardController
     public function index(): void
     {
         CurrentCompanyMiddleware::check();
+        if (CurrentCompanyMiddleware::role() === 'sales_agent') {
+            Response::redirect('/agent');
+        }
         PermissionMiddleware::require('dashboard.view');
         SubscriptionMiddleware::check();
 

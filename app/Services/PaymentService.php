@@ -61,7 +61,8 @@ class PaymentService
         string $method,
         int $userId,
         ?string $idempotencyKey = null,
-        ?string $note = null
+        ?string $note = null,
+        bool $toCompanyCash = true
     ): array {
         $amount = Calc::normalize($amount);
         if (!in_array($method, self::ALLOWED_METHODS, true)) {
@@ -184,6 +185,9 @@ class PaymentService
             $ins = $db->prepare("INSERT INTO payments ({$cols}) VALUES ({$vals})");
             $ins->execute($args);
             $paymentId = (int)$db->lastInsertId();
+            if ($toCompanyCash) {
+                FinanceService::creditClientPayment($db, $companyId, $method, $amount, $userId, $paymentId);
+            }
 
             if (self::$faultAt === 'after_payment_insert') {
                 throw new \RuntimeException('injected-fault-after-payment-insert');
@@ -247,7 +251,8 @@ class PaymentService
         string|float|int $amount,
         string $method,
         int $userId,
-        ?string $idempotencyKey = null
+        ?string $idempotencyKey = null,
+        bool $toCompanyCash = true
     ): array {
         $amount = Calc::normalize($amount);
         if (!in_array($method, self::ALLOWED_METHODS, true)) { $method = 'cash'; }
@@ -295,6 +300,9 @@ class PaymentService
                 }
                 $db->prepare("INSERT INTO payments ({$cols}) VALUES ({$placeholders})")->execute($args);
                 $paymentId = (int)$db->lastInsertId();
+                if ($toCompanyCash) {
+                    FinanceService::creditClientPayment($db, $companyId, $method, $take, $userId, $paymentId);
+                }
 
                 [$newPaid, $newDebt, $status] = Calc::applyPayment(
                     (string)$inv['total'], (string)$inv['paid_amount'], $take
@@ -409,6 +417,7 @@ class PaymentService
                 throw $e;
             }
             $reversalId = (int)$db->lastInsertId();
+            FinanceService::reverseClientPayment($db, $companyId, $paymentId, $userId, $reversalId);
 
             $newPaid = bcsub(Calc::normalize($inv['paid_amount']), $origAmount, Calc::SCALE);
             if (bccomp($newPaid, '0', Calc::SCALE) < 0) { $newPaid = '0.00'; }

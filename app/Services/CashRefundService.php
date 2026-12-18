@@ -37,6 +37,7 @@ class CashRefundService
     public const ERR_IDEM_CONFLICT     = 'IDEMPOTENCY_CONFLICT';
     public const ERR_NO_REASON         = 'NO_REASON';
     public const ERR_KASSA_UNVERIFIED  = 'KASSA_UNVERIFIED';
+    public const ERR_KASSA_INSUFFICIENT = 'KASSA_INSUFFICIENT';
 
     /** Rails this app can verify independently of a physical till (R-075). */
     public const VERIFIABLE_METHODS = ['card', 'bank', 'transfer', 'other'];
@@ -67,11 +68,9 @@ class CashRefundService
         if ($confirmedBy === $createdBy) {
             throw new CashRefundException(self::ERR_SELF_CONFIRM, 'Подтверждающий должен отличаться от инициатора.');
         }
-        if (!in_array($method, self::VERIFIABLE_METHODS, true)) {
-            throw new CashRefundException(
-                self::ERR_KASSA_UNVERIFIED,
-                'Возврат наличными из кассы пока недоступен — остаток кассы нельзя проверить (нет учёта cash_accounts). Выберите карту, банк или перевод.'
-            );
+        // PHASE 10.1: cash is now checked against the real till ledger (R-075 lifted); only unknown methods are refused.
+        if ($method !== 'cash' && !in_array($method, self::VERIFIABLE_METHODS, true)) {
+            throw new CashRefundException(self::ERR_KASSA_UNVERIFIED, 'Неизвестный способ возврата.');
         }
 
         $db = Database::getInstance();
@@ -146,6 +145,18 @@ class CashRefundService
                 throw $e;
             }
             $refundId = (int)$db->lastInsertId();
+
+            if ($method === 'cash') {
+                try {
+                    $acct = \App\Models\CashAccount::defaultForCompany($companyId);
+                    \App\Models\CashAccount::record(
+                        $db, $companyId, (int)$acct['id'], '0.00', $amount, 'return_refund', $createdBy,
+                        'cash_refund', $refundId, $refundNumber, 'cash-refund:' . $refundId
+                    );
+                } catch (\RuntimeException $e) {
+                    throw new CashRefundException(self::ERR_KASSA_INSUFFICIENT, 'Возврат наличными невозможен: ' . $e->getMessage());
+                }
+            }
 
             // Patch payment row with cash_refund_id back-reference (payments → cash_refunds).
             $db->prepare("UPDATE payments SET cash_refund_id = ? WHERE id = ?")->execute([$refundId, $paymentId]);

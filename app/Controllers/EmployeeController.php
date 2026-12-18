@@ -23,8 +23,16 @@ class EmployeeController
         PermissionMiddleware::require('employees.view');
 
         $companyId = CompanyMiddleware::companyId();
-        $employees = CompanyUser::listForCompany($companyId);
-        $invites = EmployeeInvite::listPendingForCompany($companyId);
+        // Sales agents are a distinct module (/agents) with their own card,
+        // block/activate flow and permission gate — kept out of this list.
+        $employees = array_values(array_filter(
+            CompanyUser::listForCompany($companyId),
+            static fn (array $e): bool => $e['role'] !== 'sales_agent'
+        ));
+        $invites = array_values(array_filter(
+            EmployeeInvite::listPendingForCompany($companyId),
+            static fn (array $i): bool => $i['role'] !== 'sales_agent'
+        ));
         $canCreate = PermissionMiddleware::can('employees.create');
         $flash = $_SESSION['flash_success'] ?? null;
         $error = $_SESSION['employee_error'] ?? null;

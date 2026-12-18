@@ -56,14 +56,12 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 // Decide iframe policy per route: Mini App must be embeddable by Telegram Web,
 // everything else (admin panel, admin API) keeps strict SAMEORIGIN clickjacking defense.
 $__uri = strtok($_SERVER['REQUEST_URI'] ?? '/', '?');
-$__isMiniAppContext = (
-    $__uri === '/' ||
-    $__uri === '/mini-app' ||
-    str_starts_with($__uri, '/auth/') ||
-    str_starts_with($__uri, '/api/auth/') ||
-    str_starts_with($__uri, '/assets/') ||
-    str_starts_with($__uri, '/media/') ||
-    str_starts_with($__uri, '/invoice/public/')
+// PHASE 12: the Mini App navigates from /mini-app to /dashboard, /invoices, ... inside the Telegram iframe, so every
+// CRM page must be embeddable by Telegram origins ONLY (CSP frame-ancestors). Only the super-admin panel stays SAMEORIGIN.
+$__isMiniAppContext = !(
+    $__uri === '/admin' ||
+    str_starts_with($__uri, '/admin/') ||
+    str_starts_with($__uri, '/api/admin')
 );
 
 if ($__isMiniAppContext) {

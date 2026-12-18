@@ -109,16 +109,17 @@ class EmployeeInvite
     /**
      * @return list<array<string, mixed>>
      */
-    public static function listPendingForCompany(int $companyId): array
+    public static function listPendingForCompany(int $companyId, ?string $role = null): array
     {
         $db = Database::getInstance();
+        $roleFilter = $role !== null ? 'AND role = ?' : '';
         $st = $db->prepare(
             "SELECT id, display_name, role, expires_at, created_at, status
              FROM employee_invites
-             WHERE company_id = ? AND status = 'pending' AND expires_at > NOW()
+             WHERE company_id = ? AND status = 'pending' AND expires_at > NOW() {$roleFilter}
              ORDER BY id DESC"
         );
-        $st->execute([$companyId]);
+        $st->execute($role !== null ? [$companyId, $role] : [$companyId]);
         return $st->fetchAll() ?: [];
     }
 

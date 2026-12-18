@@ -29,7 +29,7 @@ function record(name, pass, detail) {
     for (const vw of VIEWPORTS) {
       const context = await browser.newContext({ viewport: { width: vw, height: 844 } });
       const page = await context.newPage();
-      page.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/i.test(msg.text())) consoleErrors.push(`[${vw}px] ${msg.text()}`); });
+      page.on('console', (msg) => { if (msg.type() === 'error' && !/favicon/i.test(msg.text() + msg.location().url)) consoleErrors.push(`[${vw}px] ${msg.text()} ${msg.location().url}`); });
       page.on('response', (res) => {
         if (res.status() >= 500) networkErrors.push(`[${vw}px] ${res.status()} ${res.url()}`);
         if (res.status() === 404 && !/favicon/i.test(res.url())) consoleErrors.push(`[${vw}px] 404 ${res.url()}`);

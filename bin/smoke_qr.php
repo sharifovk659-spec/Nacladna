@@ -63,6 +63,10 @@ $ok404 = $badCode === 404;
 echo ($ok ? 'PASS' : 'FAIL') . " GET public invoice ($code)\n";
 echo ($ok404 ? 'PASS' : 'FAIL') . " invalid UUID 404 ($badCode)\n";
 
+// PHASE 10: payments now post to the company till; remove ledger rows (and the account) before the company.
+foreach (['cash_movements', 'cash_reconciliations', 'cash_accounts', 'expenses', 'supplier_payments'] as $__t) {
+    try { $db->prepare("DELETE FROM `{$__t}` WHERE company_id = ?")->execute([$companyA]); } catch (\Throwable $e) { /* table may not exist on an older schema */ }
+}
 $db->prepare('DELETE FROM invoice_qr_codes WHERE company_id = ?')->execute([$companyA]);
 $db->prepare('DELETE FROM payments WHERE company_id = ?')->execute([$companyA]);
 $db->prepare('DELETE FROM invoice_items WHERE invoice_id IN (SELECT id FROM invoices WHERE company_id = ?)')->execute([$companyA]);

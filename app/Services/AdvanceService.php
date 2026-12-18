@@ -75,9 +75,21 @@ class AdvanceService
         try {
             $cols = 'company_id, client_id, amount_initial, remaining, source, source_return_id, source_invoice_id, payment_method, note, idempotency_key, created_by, status';
             $args = [$companyId, $clientId, $amount, $amount, $source, $sourceReturnId, $sourceInvoiceId, $pm, $note, $idemKey ?: null, $userId, 'active'];
+            $ownTx = !$db->inTransaction();
+            if ($ownTx) { $db->beginTransaction(); }
             $db->prepare("INSERT INTO client_advances ({$cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")->execute($args);
             $advanceId = (int)$db->lastInsertId();
+            // PHASE 10.1: a real cash prepayment enters the till (return overflow is not new cash).
+            if ($source === 'deposit' && $pm === 'cash') {
+                $acct = \App\Models\CashAccount::defaultForCompany($companyId);
+                \App\Models\CashAccount::record(
+                    $db, $companyId, (int)$acct['id'], $amount, '0.00', 'payment_in', $userId,
+                    'client_advance', $advanceId, null, 'client-advance:' . $advanceId
+                );
+            }
+            if ($ownTx) { $db->commit(); }
         } catch (\PDOException $e) {
+            if (!empty($ownTx) && $db->inTransaction()) { $db->rollBack(); }
             if ($e->getCode() === '23000' && $idemKey) {
                 $retry = $db->prepare("SELECT id, remaining, status FROM client_advances WHERE company_id = ? AND idempotency_key = ? LIMIT 1");
                 $retry->execute([$companyId, $idemKey]);
@@ -86,6 +98,9 @@ class AdvanceService
                     return ['id' => (int)$row['id'], 'remaining' => Calc::normalize($row['remaining']), 'status' => $row['status'], 'duplicate' => true];
                 }
             }
+            throw $e;
+        } catch (\Throwable $e) {
+            if (!empty($ownTx) && $db->inTransaction()) { $db->rollBack(); }
             throw $e;
         }
 

@@ -57,6 +57,34 @@ $canCancel  = $canCancel ?? false;
 </div>
 <?php endif; ?>
 
+<div class="actions-row">
+  <a href="/purchases/<?= (int)$purchase['id'] ?>/pdf" target="_blank" class="btn btn-secondary">📄 Скачать PDF</a>
+  <a href="/purchases/<?= (int)$purchase['id'] ?>/pdf" target="_blank" class="btn btn-secondary">🖨 Печать</a>
+  <button type="button" class="btn btn-secondary" onclick="sendPurchaseTelegram(<?= (int)$purchase['id'] ?>, this)">✈ Telegram</button>
+  <span id="purchaseTelegramStatus" style="font-size:13px;color:#374151;"></span>
+</div>
+
+<script>
+async function sendPurchaseTelegram(id, btn) {
+  const statusEl = document.getElementById('purchaseTelegramStatus');
+  const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Отправка…';
+  try {
+    const resp = await fetch('/purchases/' + id + '/send-telegram', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': token, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (statusEl) statusEl.textContent = (resp.ok && data.ok) ? 'Отправлено в Telegram' : 'Не удалось отправить.';
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Ошибка сети.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+
 <style>
 .total-banner { background:#16845B; color:#fff; border-radius:14px; padding:16px; margin-bottom:12px; }
 .total-banner-label { font-size:13px; opacity:.85; margin-bottom:4px; }

@@ -17,8 +17,12 @@ class Supplier
         }
         $st = $db->prepare(
             "SELECT s.*,
-                    COALESCE((SELECT SUM(p.total_amount) FROM purchases p
-                              WHERE p.supplier_id = s.id AND p.status = 'confirmed' AND p.payment_terms = 'credit'), 0) AS payable
+                    GREATEST(0,
+                      COALESCE((SELECT SUM(p.total_amount) FROM purchases p
+                                WHERE p.supplier_id = s.id AND p.status = 'confirmed' AND p.payment_terms = 'credit'), 0)
+                      - COALESCE((SELECT SUM(CASE WHEN sp.adjustment_of IS NULL THEN sp.amount ELSE -sp.amount END)
+                                  FROM supplier_payments sp WHERE sp.company_id = s.company_id AND sp.supplier_id = s.id), 0)
+                    ) AS payable
              FROM suppliers s WHERE {$where} ORDER BY s.name ASC"
         );
         $st->execute($params);
@@ -98,7 +102,15 @@ class Supplier
     }
 
     /** Payable = sum of confirmed credit-terms purchases. No supplier-payments ledger yet (out of 08.2 scope). */
+    /** Net amount still owed: confirmed credit purchases minus real supplier payments (PHASE 10.2). */
     public static function payable(int $supplierId, int $companyId): string
+    {
+        $net = bcsub(self::grossPayable($supplierId, $companyId), \App\Services\FinanceService::supplierPaid($companyId, $supplierId), 2);
+        return bccomp($net, '0', 2) < 0 ? '0.00' : $net;
+    }
+
+    /** Σ confirmed credit-terms purchases, before any payment is deducted. */
+    public static function grossPayable(int $supplierId, int $companyId): string
     {
         $db = Database::getInstance();
         $st = $db->prepare(

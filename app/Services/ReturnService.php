@@ -44,6 +44,7 @@ class ReturnService
     public const ERR_REFUND_CONFIRMER      = 'REFUND_CONFIRMER_REQUIRED';
     public const ERR_REFUND_REASON         = 'REFUND_REASON_REQUIRED';
     public const ERR_KASSA_UNVERIFIED      = 'KASSA_UNVERIFIED';
+    public const ERR_KASSA_INSUFFICIENT    = 'KASSA_INSUFFICIENT';
 
     public static function create(int $companyId, int $userId, array $payload): array
     {
@@ -251,12 +252,9 @@ class ReturnService
                     if ($refundReason === '' || mb_strlen($refundReason) < 3) {
                         throw new ReturnException(self::ERR_REFUND_REASON, 'Укажите причину наличного возврата.');
                     }
-                    // R-075 till-balance safety gate — see CashRefundService::VERIFIABLE_METHODS.
-                    if (!in_array($refundMethod, \App\Services\CashRefundService::VERIFIABLE_METHODS, true)) {
-                        throw new ReturnException(
-                            self::ERR_KASSA_UNVERIFIED,
-                            'Возврат наличными из кассы пока недоступен — остаток кассы нельзя проверить. Выберите карту, банк или перевод.'
-                        );
+                    // PHASE 10.1: cash is verified against the till ledger below (R-075 lifted); unknown methods refused.
+                    if ($refundMethod !== 'cash' && !in_array($refundMethod, \App\Services\CashRefundService::VERIFIABLE_METHODS, true)) {
+                        throw new ReturnException(self::ERR_KASSA_UNVERIFIED, 'Неизвестный способ возврата.');
                     }
                 }
             }
@@ -365,6 +363,18 @@ class ReturnService
                         $userId, $refundConfirmer, $refundIdem,
                     ]);
                     $appliedRefundId = (int)$db->lastInsertId();
+
+                    if ($refundMethod === 'cash') {
+                        try {
+                            $acct = \App\Models\CashAccount::defaultForCompany($companyId);
+                            \App\Models\CashAccount::record(
+                                $db, $companyId, (int)$acct['id'], '0.00', $overflowAmount, 'return_refund', $userId,
+                                'cash_refund', $appliedRefundId, $appliedRefundNum, 'cash-refund:' . $appliedRefundId
+                            );
+                        } catch (\RuntimeException $e) {
+                            throw new ReturnException(self::ERR_KASSA_INSUFFICIENT, 'Возврат наличными невозможен: ' . $e->getMessage());
+                        }
+                    }
 
                     $db->prepare("UPDATE payments SET cash_refund_id = ? WHERE id = ?")
                        ->execute([$appliedRefundId, $refundPaymentId]);

@@ -22,9 +22,9 @@ function invoiceBadge(string $status): array {
       <input type="text" name="q" value="<?= htmlspecialchars($search ?? '') ?>" placeholder="Номер, клиент или телефон...">
     </div>
     <div class="filter-grid">
-      <input type="number" name="client_id" value="<?= htmlspecialchars((string)($client_id ?? 0)) ?>" class="form-control" placeholder="ID клиента">
-      <input type="date" name="date_from" value="<?= htmlspecialchars($date_from ?? '') ?>" class="form-control">
-      <input type="date" name="date_to" value="<?= htmlspecialchars($date_to ?? '') ?>" class="form-control">
+      <?php if ((int)($client_id ?? 0) > 0): ?><input type="hidden" name="client_id" value="<?= (int)$client_id ?>"><?php endif; ?>
+      <input type="date" name="date_from" value="<?= htmlspecialchars($date_from ?? '') ?>" class="form-control" aria-label="С даты">
+      <input type="date" name="date_to" value="<?= htmlspecialchars($date_to ?? '') ?>" class="form-control" aria-label="По дату">
     </div>
     <div class="status-links">
       <?php foreach (['' => 'Все', 'draft' => 'Черновик', 'unpaid' => 'Не оплачено', 'partial' => 'Частично', 'paid' => 'Оплачено', 'cancelled' => 'Отменено'] as $value => $label): ?>
@@ -104,6 +104,6 @@ function invoiceBadge(string $status): array {
 @media(min-width:768px) {
   .desktop-only { display:block; }
   .mobile-list { display:none; }
-  .filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 }
 </style>

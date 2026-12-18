@@ -273,7 +273,7 @@ async function productBalance(page, productId, warehouseId) {
     await shot(page, 'after-inventory');
 
     // ================= GROSS PROFIT (period report) =================
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dushanbe' }).format(new Date()); // app timezone, not UTC
     const profit = (await apiGet(page, `/api/reports/summary?date_from=${today}&date_to=${today}`)).body.profit;
     // net_sales = 3000(sale) - 750(return credit 5x150) = 2250; net_cogs = 1000(20x50) - 250(5x50) = 750; gross_profit = 1500.
     record('PROFIT: net_sales=2250.00, net_cogs=750.00, gross_profit=1500.00 (inventory adjustment correctly excluded)',

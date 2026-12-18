@@ -282,9 +282,15 @@ async function cashMetrics(page) {
       record('PDF акт сверки downloads', resp.status() === 200 && ct.includes('pdf') && buf.length > 500, `bytes=${buf.length}`);
     }
 
-    // ---- 12. R-075 safety: cash refund via method=cash still refused end-to-end ----
+    // ---- 12. PHASE 10.1: R-075 lifted — cash refund is paid out of the real till, debiting it exactly once ----
     {
       const token = await csrf(page);
+      const tillOf = (pg) => pg.evaluate(async () => {
+        const h = await (await fetch('/finance')).text();
+        const m = h.match(/data-testid="company-cash-balance">([^<]+)</);
+        return m ? (m[1].replace(/[\s\u00a0]/g, '').match(/\d+(?:\.\d+)?/) || [null])[0] : null;
+      });
+      const tillBefore = await tillOf(page);
       const inv = await getJson(page, `/api/invoices/${invId2}`);
       const items = inv.body?.items || inv.body?.invoice?.items || [];
       const itemId = Number(items[0]?.id || 0);
@@ -294,8 +300,11 @@ async function cashMetrics(page) {
         overflow_strategy: 'cash_refund', refund_confirmed_by: 1, refund_reason: 'test kassa',
         refund_method: 'cash', idempotency_key: 'f07-kassa-' + Date.now(),
       });
-      record('R-075: full return + cash refund via till (method=cash) refused (KASSA_UNVERIFIED)',
-        r.status === 422 && r.body.error === 'KASSA_UNVERIFIED', `status=${r.status} err=${r.body.error}`);
+      const tillAfter = await tillOf(page);
+      const refunded = Number(r.body.overflow_amount || 0);
+      record('R-075 lifted: full return + cash refund via till succeeds and debits the till by the refund',
+        r.status === 201 && refunded > 0 && Math.abs(Number(tillBefore) - Number(tillAfter) - refunded) < 0.005,
+        `status=${r.status} till ${tillBefore}->${tillAfter} refund=${refunded} err=${r.body.error}`);
     }
 
     // ---- 13. tenant isolation: a second company cannot read this company's invoice/client ----

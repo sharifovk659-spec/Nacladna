@@ -1057,6 +1057,22 @@ body:has(.emp-page) .top-header {
 .badge-role-manager { background: var(--orange-light); color: var(--orange); }
 .badge-role-cashier { background: #ede9fe; color: #6d28d9; }
 .badge-role-accountant { background: var(--gray-100); color: var(--gray-700); }
+.badge-role-salesagent { background: #e0f2fe; color: #0369a1; }
+.emp-card-top .chev { color: var(--gray-400); font-size: 18px; margin-left: auto; align-self: center; }
+
+.agent-cabinet { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.agent-cab-card { padding: 16px; }
+.agent-cab-soon {
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--gray-500);
+}
+.agent-cab-soon svg { color: var(--green); margin-bottom: 10px; }
+.agent-cab-soon h3 { font-size: 15px; font-weight: 700; color: var(--gray-800); margin-bottom: 6px; }
+.agent-cab-soon p { font-size: 13px; line-height: 1.5; }
 
 .emp-perm-summary {
   font-size: 12px;
@@ -1404,11 +1420,12 @@ body:has(.emp-page) .top-header {
 
 .emp-form-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 8px;
 }
 
-.emp-form-actions .btn { flex: 1; min-height: 48px; }
+.emp-form-actions .btn { flex: 1 1 140px; min-height: 48px; }
 
 .desktop-only { display: none; }
 
@@ -1486,3 +1503,25 @@ body:has(.emp-page) .top-header {
   font-size: 48px;
   margin-bottom: 12px;
 }
+
+/* ---- PHASE 11: desktop CRM shell per DT01–DT27 (dark sidebar). Desktop only; the mobile drawer and bottom nav are unchanged. ---- */
+@media (min-width: 768px) {
+  .sidebar { background: #142B25; border-right: 0; }
+  .sidebar-logo { color: #fff; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .sidebar-logo .logo-icon { background: #16845B; color: #fff; }
+  .nav-group-label { color: rgba(255,255,255,.66); padding: 16px 20px 6px; }
+  .sidebar-nav { padding: 8px 10px; }
+  .sidebar-nav .nav-item { color: rgba(255,255,255,.82); padding: 10px 12px; border-radius: 10px; margin-bottom: 2px; font-size: 14px; }
+  .sidebar-nav .nav-item:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .sidebar-nav .nav-item.active { background: #1F6B4F; color: #fff; }
+  .sidebar-footer { border-top: 1px solid rgba(255,255,255,.08); }
+  .sidebar-footer, .sidebar-footer a, .sidebar-footer .sub-status { color: rgba(255,255,255,.8); }
+}
+/* Accessibility: visible keyboard focus everywhere */
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #16845B; outline-offset: 2px;
+}
+.sidebar a:focus-visible { outline-color: #7be0b4; }
+.skip-link{position:absolute;left:8px;top:-60px;background:#16845B;color:#fff;padding:10px 14px;border-radius:8px;z-index:1000;text-decoration:none;font-weight:600;}
+.skip-link:focus{top:8px;}
+main.page-body:focus{outline:none;}

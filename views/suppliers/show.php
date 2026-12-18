@@ -15,6 +15,61 @@ $statusLabels = ['draft' => 'Черновик', 'confirmed' => 'Подтверж
   <div class="stat-banner-value"><?= number_format((float)$supplier['payable'], 2, '.', ' ') ?> с.</div>
 </div>
 
+<?php if (!empty($payError)): ?><div class="alert alert-error" data-testid="supplier-pay-error"><?= htmlspecialchars($payError) ?></div><?php endif; ?>
+
+<?php if ($canPay && bccomp($supplier['payable'], '0', 2) > 0): ?>
+<div class="card">
+  <div class="section-heading"><h3>Оплатить поставщику</h3></div>
+  <div class="empty-sub" style="margin-bottom:10px;">Деньги спишутся с кассы. Остаток кассы: <strong data-testid="supplier-cash-balance"><?= number_format((float)$cashBalance, 2, '.', ' ') ?> с.</strong></div>
+  <form method="POST" action="/suppliers/<?= (int)$supplier['id'] ?>/pay" data-testid="supplier-pay-form">
+    <?= \App\Helpers\Csrf::field() ?>
+    <input type="hidden" name="idempotency_key" value="<?= bin2hex(random_bytes(16)) ?>">
+    <div class="form-group">
+      <label class="form-label">Сумма, с. *</label>
+      <input type="text" name="amount" class="form-control" inputmode="decimal" required placeholder="0.00" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Комментарий</label>
+      <input type="text" name="note" class="form-control" maxlength="255" placeholder="Необязательно">
+    </div>
+    <button type="submit" class="btn btn-primary" style="width:100%;min-height:48px;" data-submit-once>Оплатить</button>
+  </form>
+</div>
+<script>
+document.querySelectorAll('form[data-testid="supplier-pay-form"]').forEach(function (f) {
+  f.addEventListener('submit', function () {
+    var b = f.querySelector('[data-submit-once]');
+    if (b) { setTimeout(function () { b.disabled = true; }, 0); }
+  });
+});
+</script>
+<?php endif; ?>
+
+<?php if (!empty($supplierPayments)): ?>
+<div class="card">
+  <div class="section-heading"><h3>Оплаты поставщику</h3></div>
+  <div class="mobile-list" data-testid="supplier-payment-list">
+    <?php foreach ($supplierPayments as $sp): $isStorno = $sp['adjustment_of'] !== null; ?>
+    <div class="list-item">
+      <div class="list-item-body">
+        <div class="list-item-title"><?= htmlspecialchars($sp['payment_number']) ?><?= $isStorno ? ' · сторно' : ($sp['reversed_by'] ? ' · сторнирована' : '') ?></div>
+        <div class="list-item-sub"><?= htmlspecialchars(date('d.m.Y H:i', strtotime($sp['created_at']))) ?><?= $sp['note'] ? ' · ' . htmlspecialchars($sp['note']) : '' ?></div>
+      </div>
+      <div class="list-item-right">
+        <strong><?= $isStorno ? '+' : '−' ?><?= number_format((float)$sp['amount'], 2, '.', ' ') ?> с.</strong>
+        <?php if ($canPay && !$isStorno && !$sp['reversed_by']): ?>
+        <form method="POST" action="/suppliers/<?= (int)$supplier['id'] ?>/payments/<?= (int)$sp['id'] ?>/reverse" style="margin-top:4px;" onsubmit="return confirm('Сторнировать оплату?');">
+          <?= \App\Helpers\Csrf::field() ?>
+          <button type="submit" class="link-btn" data-testid="reverse-supplier-payment">Сторно</button>
+        </form>
+        <?php endif; ?>
+      </div>
+    </div>
+    <?php endforeach; ?>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="card">
   <div class="section-heading">
     <h3>Документы</h3>

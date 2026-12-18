@@ -208,7 +208,7 @@ async function productWac(page, pid, nm) {
     record('invoice_items.cost_price frozen at WAC=60.00 at sale time', soldItem && Number(soldItem.cost_price) === 60, JSON.stringify(soldItem));
 
     // ---- Profit report: net_sales=1000, net_cogs=600, gross_profit=400 ----
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dushanbe' }).format(new Date()); // app timezone, not UTC
     async function fetchProfit() {
       const r = await apiGet(page, `/api/reports/summary?date_from=${today}&date_to=${today}`);
       return r.body.profit;

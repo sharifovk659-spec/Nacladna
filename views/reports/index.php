@@ -5,15 +5,15 @@ $f = ['date_from' => $filters['date_from'] ?: $sales['from'], 'date_to' => $filt
 <div class="rep-head">
   <h2 style="margin:0 0 10px;">Отчёты</h2>
   <form method="GET" action="/reports" class="rep-filters" id="repFilters">
-    <input type="date" name="date_from" class="form-control" value="<?= htmlspecialchars($f['date_from']) ?>">
-    <input type="date" name="date_to" class="form-control" value="<?= htmlspecialchars($f['date_to']) ?>">
-    <select name="client_id" class="form-control">
+    <input type="date" name="date_from" aria-label="С даты" class="form-control" value="<?= htmlspecialchars($f['date_from']) ?>">
+    <input type="date" name="date_to" aria-label="По дату" class="form-control" value="<?= htmlspecialchars($f['date_to']) ?>">
+    <select name="client_id" aria-label="Клиент" class="form-control">
       <option value="">Все клиенты</option>
       <?php foreach ($clients as $c): ?>
         <option value="<?= $c['id'] ?>" <?= $f['client_id'] === (int)$c['id'] ? 'selected' : '' ?>><?= htmlspecialchars($c['name']) ?></option>
       <?php endforeach; ?>
     </select>
-    <select name="status" class="form-control">
+    <select name="status" aria-label="Статус" class="form-control">
       <option value="">Любой статус</option>
       <?php foreach (['unpaid'=>'Не оплачено','partial'=>'Частично','paid'=>'Оплачено','returned'=>'Возвращено'] as $v=>$l): ?>
         <option value="<?= $v ?>" <?= $f['status'] === $v ? 'selected' : '' ?>><?= $l ?></option>
