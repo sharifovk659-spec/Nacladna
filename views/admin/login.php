@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Admin — Nakladna Cloud</title>
+<title>Admin — SAVFIN WHOLESALE</title>
 <link rel="stylesheet" href="/assets/css/main.css">
 </head>
 <body>
 <div class="auth-page">
   <div class="auth-box">
-    <div style="font-size:48px; margin-bottom:8px;">⚙️</div>
+    <div class="admin-logo-mark" aria-hidden="true">S</div>
     <h1 class="auth-title">Панель администратора</h1>
-    <p class="auth-sub">Nakladna Cloud</p>
+    <p class="auth-sub">SAVFIN WHOLESALE</p>
 
     <?php if ($error): ?>
     <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>

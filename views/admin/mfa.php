@@ -9,6 +9,7 @@
 <body>
 <div class="auth-page">
   <div class="auth-box">
+    <div class="admin-logo-mark" aria-hidden="true">S</div>
     <h1 class="auth-title"><?= $secret ? 'Настройте второй фактор' : 'Введите код' ?></h1>
     <?php if ($error): ?><div class="alert alert-error" data-testid="mfa-error"><?= htmlspecialchars($error) ?></div><?php endif; ?>
     <?php if ($secret): ?>

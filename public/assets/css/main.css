@@ -710,6 +710,7 @@ table.data-table tr:hover td { background: var(--gray-50); }
 }
 
 .auth-logo { font-size: 56px; margin-bottom: 8px; }
+.admin-logo-mark { width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 16px; background: linear-gradient(145deg,#1fa06f,#0e6946); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 32px; box-shadow: 0 10px 24px -10px rgba(22,132,91,.6); }
 .auth-title { font-size: 22px; font-weight: 700; color: var(--gray-900); margin-bottom: 8px; }
 .auth-sub   { font-size: 14px; color: var(--gray-500); margin-bottom: 24px; }
 
