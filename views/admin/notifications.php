@@ -1,0 +1,5 @@
+<?php require __DIR__ . '/_h.php'; ?>
+<p class="sub">Подписки, заканчивающиеся в ближайшие <?= (int)$days ?> дн. или истёкшие, и заявки на оплату. Клиент видит предупреждение в своём кабинете. Сообщения в Telegram не отправляются.</p>
+<div class="card tw"><h2>Подписки (<?= count($expiring) ?>)</h2><table data-testid="expiring"><tr><th>Компания</th><th>Состояние</th><th class="n">До</th><th class="n">Осталось дн.</th></tr>
+<?php foreach ($expiring as $c): ?><tr><td><a href="/admin/companies/<?= (int)$c['id'] ?>"><?= $h($c['name']) ?></a></td><td><?= $badge($c['state']) ?></td><td class="n"><?= $d($c['ends_at']) ?></td><td class="n"><?= $c['days_left'] === null ? '—' : max(0, $c['days_left']) ?></td></tr><?php endforeach; ?></table></div>
+<div class="card tw"><h2>Ожидают подтверждения (<?= count($pending) ?>)</h2><table><?php foreach ($pending as $p): ?><tr><td><a href="/admin/payments?status=pending"><?= $h($p['company_name']) ?></a></td><td><?= $h($p['plan_name']) ?></td><td class="n"><?= $money($p['amount']) ?></td></tr><?php endforeach; ?></table></div>

@@ -95,3 +95,48 @@ New decisions append at the bottom with the next `D-NNN` id. When a PROPOSED dec
 - Aging: open debt (unpaid/partial, not deleted) by invoice age in Asia/Dushanbe days: 0-30 / 31-60 / 61-90 / 90+.
 - Breakdown: channel = office vs agent order; agent via agent order; product = line totals before invoice-level discount; all net of returns.
 - Purchase document: supplier payments are supplier-level, so per-purchase «Оплачено» is a FIFO allocation over confirmed credit purchases (display only; no stored allocation).
+
+## D-059 — Two session cookies (ACCEPTED, hotfix request)
+CRM/Mini App: SameSite=None + Secure (needed inside the Telegram Web iframe), protected by CSRF tokens and CSP frame-ancestors. Admin panel: separate `<SESSION_NAME>_admin` cookie, Lax/Strict, X-Frame-Options SAMEORIGIN.
+
+## D-060 — Billing model (PROPOSED)
+Tariffs/limits/trial/grace are data managed in Super Admin. Seeded with the already existing prices (100/270/500/900); no new commercial prices. Payments are confirmed manually; platform revenue = confirmed `subscription_payments` only, tenant turnover is shown separately. Limits (users, products, warehouses) are empty = unlimited until the owner sets them.
+
+## D-061 — Expiry and suspension (ACCEPTED, per Phase 13 request)
+One central gate blocks tenant writes when expired or suspended; reads stay; no data is deleted.
+
+## D-062 — Admin roles (PROPOSED)
+superadmin = everything; billing = payments and subscriptions; support = view only. The `.env` super admin always stays superadmin.
+
+## D-063 — Tariffs stay 1/3/6/12 months = 100/270/500/900 (PROPOSED)
+Mockup Basic/Standard/Pro prices are treated as examples. Tier upgrade/downgrade proration (BL09, BL10, BL22) is not built until the owner approves a policy.
+
+## D-064 — No e-mail/password accounts (PROPOSED)
+Login stays Telegram-only (no mail provider). WEB06 is a pilot lead form, WEB08 Telegram login, WEB09/16 an access-recovery request, WEB13–15 the existing onboarding and dashboard.
+
+## D-065 — "SAVFIN WHOLESALE" on the marketing site only (PROPOSED)
+The CRM is not renamed. `MARKETING_HOST` serves the site on a separate hostname.
+
+## D-066 — Admin MFA is mandatory (PROPOSED)
+TOTP at first login. Break-glass: `ADMIN_MFA_REQUIRED=false`; reset: `php bin/admin_mfa_reset.php <username>`.
+
+## D-067 — Backup and restore are command-line only (ACCEPTED, engineering)
+No web buttons for dumping or restoring data.
+
+## D-068 — Privacy and terms pages are drafts (PROPOSED)
+They need a lawyer before publication. Website leads are erased after 12 months.
+
+## D-069 — An invoice with a return cannot be edited, cancelled or deleted (PROPOSED)
+These actions restore the sold quantity, which would put returned goods into stock twice. Supersedes the SM-01 allowance to cancel a fully returned invoice.
+
+## D-070 — `payment_status` gets the value `returned` (ACCEPTED, bug fix)
+Migration 052 also repairs rows stored with an empty value. No amounts change.
+
+## D-071 — Deploy is manual only (PROPOSED)
+A push runs tests; deploying needs **Run workflow**, matching CLAUDE.md §1.7.
+
+## D-072 — Expiry reminders go to company owners in Telegram (PROPOSED)
+Once before (within `notify_days`) and once after the period ends; text in Russian and Tajik.
+
+## D-073 — Support widget variant is a Super Admin setting (PROPOSED)
+Variant 11 (default) or 12, stored in `platform_settings`; changes without a deploy. The widget files are third-party-style vendored assets and are not edited; only the wiring around them is ours.

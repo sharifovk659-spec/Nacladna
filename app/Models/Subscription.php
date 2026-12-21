@@ -52,7 +52,7 @@ class Subscription
 
         $db = Database::getInstance();
         $now = date('Y-m-d H:i:s');
-        $trialEnd = date('Y-m-d H:i:s', strtotime('+' . self::TRIAL_DAYS . ' days'));
+        $trialEnd = date('Y-m-d H:i:s', strtotime('+' . self::trialDays() . ' days'));
 
         $db->prepare(
             "INSERT INTO subscriptions
@@ -84,7 +84,7 @@ class Subscription
             'trial',
             'system',
             null,
-            'Пробный период ' . self::TRIAL_DAYS . ' дня'
+            'Пробный период ' . self::trialDays() . ' дн.'
         );
 
         return $sub;
@@ -92,8 +92,8 @@ class Subscription
 
     public static function assertPeriodMonths(int $months): int
     {
-        if (!in_array($months, self::ALLOWED_PERIODS, true)) {
-            throw new \InvalidArgumentException('Допустимые периоды: 1, 3, 6 или 12 месяцев.');
+        if (!\App\Services\BillingService::planForMonths($months)) {
+            throw new \InvalidArgumentException('Для этого срока нет активного тарифа.');
         }
         return $months;
     }
@@ -152,7 +152,7 @@ class Subscription
         return $updated ?: [];
     }
 
-    public static function adminExtend(int $companyId, int $periodMonths, ?int $adminUserId = null, ?string $notes = null): array
+    public static function adminExtend(int $companyId, int $periodMonths, ?int $adminUserId = null, ?string $notes = null, ?float $paidAmount = null): array
     {
         self::assertCompanyExists($companyId);
         $periodMonths = self::assertPeriodMonths($periodMonths);
@@ -193,7 +193,7 @@ class Subscription
             'extended',
             self::PLAN_BUSINESS,
             $periodMonths,
-            $tariff ? (float)$tariff['price'] : null,
+            $paidAmount ?? ($tariff ? (float)$tariff['price'] : null),
             (string)($updated['starts_at'] ?? $base),
             $newEnd,
             'active',
@@ -212,7 +212,7 @@ class Subscription
         }
 
         $ends = self::endsAtTimestamp($sub);
-        if ($ends === null || $ends >= time()) {
+        if ($ends === null || $ends + self::graceSeconds() >= time()) {
             return;
         }
 
@@ -246,7 +246,7 @@ class Subscription
             return false;
         }
         $ends = self::endsAtTimestamp($sub);
-        return $ends === null || $ends >= time();
+        return $ends === null || $ends + self::graceSeconds() >= time();
     }
 
     public static function daysRemaining(?array $sub): int
@@ -268,7 +268,7 @@ class Subscription
         }
 
         $ends = self::endsAtTimestamp($sub);
-        if ($ends !== null && $ends < time()) {
+        if ($ends !== null && $ends + self::graceSeconds() < time()) {
             return 'expired';
         }
 
@@ -289,7 +289,7 @@ class Subscription
             return '—';
         }
         if (($sub['plan'] ?? '') === self::PLAN_TRIAL) {
-            return 'Пробный период (' . self::TRIAL_DAYS . ' дня)';
+            return 'Пробный период';
         }
         $months = (int)($sub['period_months'] ?? 0);
         if ($months > 0) {
@@ -298,72 +298,44 @@ class Subscription
         return 'Business';
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /** Active tariffs from the database (managed in Super Admin), keyed by period in months. */
     public static function tariffs(): array
     {
-        $baseFeatures = [
-            'Накладные без лимита',
-            'Клиенты и товары',
-            'Долги',
-            'PDF / Print / Share',
-            'QR-код',
-            '1 компания',
-        ];
-
-        return [
-            1 => [
-                'months' => 1,
-                'label' => '1 месяц',
-                'price' => 100.0,
-                'price_label' => '100 с.',
-                'full_price' => 100.0,
-                'savings' => 0.0,
-                'savings_label' => null,
-                'discount_percent' => null,
-                'badge' => null,
+        $plans = \App\Services\BillingService::plans(true);
+        $monthly = null;
+        foreach ($plans as $p) { if ((int)$p['months'] === 1) { $monthly = (float)$p['price_som']; } }
+        $out = [];
+        foreach ($plans as $p) {
+            $m = (int)$p['months'];
+            $price = (float)$p['price_som'];
+            $full = $monthly !== null ? $monthly * $m : $price;
+            $save = max(0.0, $full - $price);
+            $out[$m] = [
+                'plan_id' => (int)$p['id'],
+                'months' => $m,
+                'label' => (string)$p['name'],
+                'price' => $price,
+                'price_label' => self::formatPriceSom($price),
+                'full_price' => $full,
+                'savings' => $save,
+                'savings_label' => $save > 0 ? '−' . self::formatPriceSom($save) : null,
+                'discount_percent' => $save > 0 && $full > 0 ? (int)round($save / $full * 100) : null,
+                'badge' => $p['badge'],
                 'includes_note' => null,
-                'features' => $baseFeatures,
-            ],
-            3 => [
-                'months' => 3,
-                'label' => '3 месяца',
-                'price' => 270.0,
-                'price_label' => '270 с.',
-                'full_price' => 300.0,
-                'savings' => 30.0,
-                'savings_label' => '−30 с.',
-                'discount_percent' => 10,
-                'badge' => null,
-                'includes_note' => 'Все возможности 1 месяца',
-                'features' => $baseFeatures,
-            ],
-            6 => [
-                'months' => 6,
-                'label' => '6 месяцев',
-                'price' => 500.0,
-                'price_label' => '500 с.',
-                'full_price' => 600.0,
-                'savings' => 100.0,
-                'savings_label' => '−100 с.',
-                'discount_percent' => 17,
-                'badge' => null,
-                'includes_note' => 'Все возможности',
-                'features' => $baseFeatures,
-            ],
-            12 => [
-                'months' => 12,
-                'label' => '12 месяцев',
-                'price' => 900.0,
-                'price_label' => '900 с.',
-                'full_price' => 1200.0,
-                'savings' => 300.0,
-                'savings_label' => '−300 с.',
-                'discount_percent' => 25,
-                'badge' => 'Выгодно',
-                'includes_note' => 'Все возможности',
-                'features' => $baseFeatures,
-            ],
-        ];
+                'features' => array_values(array_filter(explode("\n", (string)$p['features']))),
+            ];
+        }
+        return $out;
+    }
+
+    public static function trialDays(): int
+    {
+        return max(1, \App\Services\BillingService::intSetting('trial_days', self::TRIAL_DAYS));
+    }
+
+    public static function graceSeconds(): int
+    {
+        return \App\Services\BillingService::intSetting('grace_days', 0) * 86400;
     }
 
     public static function tariffForMonths(int $months): ?array

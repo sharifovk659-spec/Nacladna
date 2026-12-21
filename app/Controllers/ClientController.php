@@ -135,6 +135,13 @@ class ClientController
         CompanyMiddleware::check();
         PermissionMiddleware::require('clients.edit');
         SubscriptionMiddleware::check();
+        $client = Client::findForCompany((int)$id, CompanyMiddleware::companyId());
+        if (!$client) {
+            http_response_code(404);
+            require ROOT_DIR . '/views/errors/404.php';
+            return;
+        }
+        $pageTitle = 'Редактировать клиента';
         $error     = $_SESSION['client_error'] ?? null;
         unset($_SESSION['client_error']);
         ob_start();

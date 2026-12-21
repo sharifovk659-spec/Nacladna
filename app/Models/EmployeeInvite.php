@@ -64,6 +64,7 @@ class EmployeeInvite
         }
 
         $companyId = (int)$invite['company_id'];
+        \App\Services\BillingService::assertWithinLimit($companyId, 'users');
         $db = Database::getInstance();
 
         $existing = $db->prepare(

@@ -191,8 +191,8 @@ class ReturnService
                 // Share of invoice-level discount proportional to this line's gross contribution.
                 $lineShare = '0.00';
                 if (bccomp($invoiceDiscount, '0', 2) > 0 && bccomp($subtotal, '0', 2) > 0) {
-                    $lineGross = bcmul(self::decimal($src['quantity'], 3), $unitPrice, 2);
-                    // (lineGross / subtotal) × invoiceDiscount × (qtyReq / srcQty)
+                    $lineGross = self::decimal($src['line_total']); // same base as $subtotal (already net of line discount)
+                    // (line_total / subtotal) × invoiceDiscount × (qtyReq / srcQty)
                     $portion = bcdiv($lineGross, $subtotal, 6);
                     $lineFullShare = bcmul($portion, $invoiceDiscount, 6);
                     $qtyRatio = bccomp($src['quantity'], '0', 3) > 0

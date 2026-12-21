@@ -1,0 +1,3 @@
+<label class="check"><input type="checkbox" name="consent" value="1" required<?= $error === 'consent' ? ' aria-invalid="true"' : '' ?>> <span><?= $t('Я согласен на обработку персональных данных в соответствии с', 'Ман ба коркарди маълумоти шахсӣ мувофиқи') ?> <a href="/privacy" target="_blank" rel="noopener"><?= $t('политикой конфиденциальности', 'сиёсати махфият') ?></a><?= $t('.', ' розӣ ҳастам.') ?></span></label>
+<small class="field-msg consent-msg" aria-live="polite"></small>
+<div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>

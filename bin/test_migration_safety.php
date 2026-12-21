@@ -159,7 +159,9 @@ $pdoR = freshDb($root, $DBR);
 check('clean first run OK (recovery path)', $rcR === 0);
 $pdoR->exec("DROP INDEX uq_payments_company_idem ON payments");
 $pdoR->exec("DELETE FROM migrations WHERE migration='027_payments_invoices_idempotency.sql'");
-[$rcR2, $_outR2] = runMigrate($ROOT, $DBR);
+[$rcRefused] = runMigrate($ROOT, $DBR);
+check('recovery: a gap below later migrations is refused without the flag', $rcRefused === 3, 'exit=' . $rcRefused);
+[$rcR2, $_outR2] = runMigrate($ROOT, $DBR, '--allow-out-of-order'); // the documented recovery command
 $still = (bool)$pdoR->query(
     "SELECT 1 FROM information_schema.statistics
       WHERE table_schema=DATABASE() AND table_name='payments'

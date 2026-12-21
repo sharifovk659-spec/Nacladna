@@ -38,6 +38,7 @@
   } catch (e) {}
 })();
 </script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316845B'/%3E%3Cpath d='M9 23V15M16 23V9M23 23v-11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body class="<?= isset($bodyClass) ? htmlspecialchars($bodyClass) : '' ?>">
 <a href="#main" class="skip-link">Перейти к содержимому</a>
@@ -52,6 +53,15 @@
   <?php endif; ?>
 
   <main id="main" class="page-body" tabindex="-1">
+    <?php if ((!isset($hideNav) || !$hideNav) && !empty($_SESSION['company_id']) && !empty($_SESSION['user_id'])):
+        $__sub = \App\Models\Subscription::findForCompany((int)$_SESSION['company_id']);
+        $__left = \App\Models\Subscription::daysRemaining($__sub);
+        $__ro = !\App\Models\Subscription::isWritable($__sub);
+        if ($__ro || ($__left > 0 && $__left <= \App\Services\BillingService::intSetting('notify_days', 3))): ?>
+    <a <?= \App\Middleware\PermissionMiddleware::can('subscription.view') ? 'href="/subscription"' : '' ?> class="alert alert-warning" data-testid="sub-banner" style="display:block;text-decoration:none;">
+      <?= $__ro ? 'Подписка истекла — доступ только для просмотра. Продлить →' : 'Подписка заканчивается через ' . $__left . ' дн. Продлить →' ?>
+    </a>
+    <?php endif; endif; ?>
     <?= $content ?? '' ?>
   </main>
 </div>

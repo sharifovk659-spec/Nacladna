@@ -4,6 +4,7 @@
 .env.production
 .env.dev
 storage/maintenance.flag
+storage/.mfa_key
 *.pem
 *.key
 id_rsa
@@ -27,6 +28,7 @@ storage/logs/*
 storage/pdfs/*
 !storage/pdfs/.gitkeep
 storage/cache/*
+storage/support/
 !storage/cache/.gitkeep
 public/uploads/*
 !public/uploads/.gitkeep
@@ -59,3 +61,6 @@ bin/remote-deploy.sh
 .e2e-db-credentials
 .env.e2e
 tools/browser/_router.log
+
+# Test artefacts (screenshots, videos)
+tools/browser/screens/

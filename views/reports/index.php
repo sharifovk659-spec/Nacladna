@@ -67,7 +67,7 @@ $f = ['date_from' => $filters['date_from'] ?: $sales['from'], 'date_to' => $filt
       <td class="num"><?= number_format((float)$i['total'],2) ?></td>
       <td class="num"><?= number_format((float)$i['paid_amount'],2) ?></td>
       <td class="num"><?= number_format((float)$i['debt_amount'],2) ?></td>
-      <td><?= htmlspecialchars($i['status']) ?></td>
+      <td><?= htmlspecialchars(['draft'=>'Черновик','unpaid'=>'Не оплачено','partial'=>'Частично','paid'=>'Оплачено','returned'=>'Возвращено','cancelled'=>'Отменено'][$i['status']] ?? $i['status']) ?></td>
     </tr>
   <?php endforeach; ?>
   </tbody>
@@ -168,13 +168,14 @@ async function loadRecon(clientId) {
   const qs = new URLSearchParams({ date_from: params.get('date_from') || '', date_to: params.get('date_to') || '' });
   const r = await fetch('/api/reports/reconciliation/' + clientId + '?' + qs.toString(), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { box.innerHTML = '<div class="alert alert-error">' + (data.error || 'Ошибка') + '</div>'; return; }
-  let html = '<div class="section-heading"><h3>Акт сверки: ' + data.client.name + '</h3></div>';
+  if (!r.ok) { box.innerHTML = '<div class="alert alert-error">' + String(data.error || 'Ошибка').replace(/</g, '&lt;') + '</div>'; return; }
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  let html = '<div class="section-heading"><h3>Акт сверки: ' + esc(data.client.name) + '</h3></div>';
   html += '<div class="rep-table-wrap"><table class="recon-table" id="reconTable" data-client="' + clientId + '">';
   html += '<thead><tr><th>Дата</th><th>Операция</th><th>Документ</th><th>Дебет</th><th>Кредит</th><th>Баланс</th></tr></thead><tbody>';
   html += '<tr><td colspan="5"><strong>Остаток на начало</strong></td><td><strong>' + Number(data.opening_balance).toFixed(2) + '</strong></td></tr>';
   for (const e of data.entries) {
-    html += '<tr><td>' + e.date + '</td><td>' + e.type + '</td><td>' + (e.doc||'') + '</td><td>' + Number(e.debit).toFixed(2) + '</td><td>' + Number(e.credit).toFixed(2) + '</td><td>' + Number(e.balance).toFixed(2) + '</td></tr>';
+    html += '<tr><td>' + esc(e.date) + '</td><td>' + esc(e.type) + '</td><td>' + esc(e.doc) + '</td><td>' + Number(e.debit).toFixed(2) + '</td><td>' + Number(e.credit).toFixed(2) + '</td><td>' + Number(e.balance).toFixed(2) + '</td></tr>';
   }
   html += '<tr><td colspan="5"><strong>Остаток на конец</strong></td><td><strong>' + Number(data.closing_balance).toFixed(2) + '</strong></td></tr>';
   html += '</tbody></table></div>';

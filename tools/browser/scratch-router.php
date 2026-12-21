@@ -9,7 +9,7 @@
  */
 
 $_ENV['SESSION_NAME'] = 'savfin_e2e_sess';
-$_ENV['APP_URL']      = 'http://localhost:8001';
+$_ENV['APP_URL']      = getenv('SUPPORT_LIVE') === '1' ? 'http://localhost:8005' : 'http://localhost:8001';
 $_ENV['TELEGRAM_BOT_TOKEN'] = $_ENV['TELEGRAM_BOT_TOKEN'] ?? '999999:E2E_SYNTHETIC_BOT_TOKEN';
 putenv('TELEGRAM_BOT_TOKEN=' . $_ENV['TELEGRAM_BOT_TOKEN']);
 $_ENV['APP_ENV']      = 'e2e';
@@ -20,6 +20,19 @@ putenv('APP_URL=http://localhost:8001');
 putenv('APP_ENV=e2e');
 putenv('MOCK_LOGIN_ALLOWED_DB=nakladna_e2e_scratch');
 putenv('MOCK_LOGIN_ALLOWED_USER=savfin_e2e');
+
+// The support bot stays silent under automated tests. SUPPORT_LIVE=1 uses the real bot from .env (manual use),
+// SUPPORT_FAKE_API points at the local fake Bot API used by the support E2E.
+if (getenv('SUPPORT_FAKE_API')) {
+    $_ENV['SUPPORT_TELEGRAM_API_BASE'] = getenv('SUPPORT_FAKE_API');
+    $_ENV['SUPPORT_BOT_TOKEN'] = '999999:E2E_SYNTHETIC_SUPPORT_TOKEN';
+    $_ENV['SUPPORT_BOT_USERNAME'] = 'savfin_fake_support_bot';
+    $_ENV['SUPPORT_WEBHOOK_SECRET'] = 'e2e-support-secret';
+    $_ENV['RATE_LIMIT_WEBHOOK'] = '1000';
+} elseif (getenv('SUPPORT_LIVE') !== '1') {
+    $_ENV['SUPPORT_BOT_TOKEN'] = '';
+    $_ENV['SUPPORT_BOT_USERNAME'] = '';
+}
 
 // Propagate selected OS env vars (variables_order on CLI often excludes E).
 foreach (['SESSION_IDLE_TIMEOUT', 'SESSION_ABSOLUTE_LIFETIME', 'SESSION_SECURE', 'SESSION_SAME_SITE'] as $k) {

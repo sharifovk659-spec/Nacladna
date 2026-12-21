@@ -165,6 +165,7 @@ Numbering drift that MUST be preserved to satisfy "не меняй уже при
 | 045 | `045_finance_cash_accounts.sql` | 10.1 | 044 | New `cash_accounts` (one default «Касса владельца» seeded per existing company) and append-only `cash_movements` (CHECK: exactly one of `amount_in`/`amount_out` > 0; unique `(company_id, idempotency_key)`; `adjustment_of` self-FK). Seeds `finance.view`/`finance.manage` (owner/admin) + `finance.view` for `accountant`. Opening balance 0 — no backfill of historical cash (D-057 rule 6). Applied to `nakladna_e2e_scratch` only; **not deployed**. |
 | 046 | `046_expenses_supplier_payments.sql` | 10.2 | 045 | New append-only `expenses` and `supplier_payments` (amount > 0 CHECK, `adjustment_of` self-FK, per-company numbers via `companies.next_expense_number`/`next_supplier_payment_number`, unique idempotency keys). Seeds `expenses.view`/`expenses.create`/`supplier_payments.create` (owner/admin) + `expenses.view` for `accountant`. Applied to `nakladna_e2e_scratch` only; **not deployed**. |
 | 047 | `047_cash_reconciliation.sql` | 10.3 | 046 | `cash_reconciliations` (counted ≥ 0, unique idempotency key, per-company numbers via `companies.next_cash_reconciliation_number`), `cash_movements.role` ENUM gains `reconciliation`, permission `finance.reconcile` (owner/admin). Applied to `nakladna_e2e_scratch` only; **not deployed**. |
+| 048 | `048_platform_billing.sql` | 13 | 047 | New `platform_plans` (seeded with existing prices), `platform_settings`, `subscription_payments` (unique idempotency key per company), `platform_admins`, `admin_audit_log`. Additive only; applied to scratch, NOT to production. |
 
 Future migrations must land in strict numeric order unless a new row is added to this table first, with owner sign-off recorded in `DECISIONS.md`.
 
@@ -223,3 +224,9 @@ Original plan-028 is moved here (first free slot after the plan's current ceilin
 - Do not drop `products.stock_quantity`, `invoices.payment_status`, `invoices.deleted_at` in this series — they are deprecated-but-live.
 - Do not change existing primary keys.
 - Do not execute any of these in Phase 03.
+| 049 | `049_platform_support.sql` | 13 | 048 | `platform_promo_codes`, `subscription_payments.promo_code/discount`, `support_tickets`, `support_messages`, `support_access_requests`, `platform_invites` — additive |
+| 050 | `050_marketing_leads.sql` | 14 | 049 | `platform_leads` (PII, 12-month retention) — additive |
+| 051 | `051_security_hardening.sql` | 15 | 050 | `platform_admin_mfa` — additive |
+| 052 | `052_invoice_returned_payment_status.sql` | 13 | 051 | `invoices.payment_status` + `returned`; repairs empty labels |
+| 053 | `053_subscription_notices.sql` | 13 | 052 | `subscription_notices` (one reminder per company/period/kind) — additive |
+| 054 | `054_support_center.sql` | 13 | 053 | Support Center: `support_tickets` (nullable company/user, source, topic, Telegram fields, unread marker, new statuses), `support_messages` (files, delivery, duplicate key), `support_bot_users`, `support_bot_updates`, `support_admin_links`. Existing rows kept; applied to scratch only |

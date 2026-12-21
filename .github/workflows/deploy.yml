@@ -1,5 +1,7 @@
 name: Deploy Nakladna Cloud
 
+# A push only runs the tests. Deploying is a separate, manual action (CLAUDE.md: every deploy needs the owner's
+# explicit permission): Actions → Deploy Nakladna Cloud → Run workflow.
 on:
   push:
     branches: [main, master]
@@ -30,6 +32,7 @@ jobs:
 
   deploy:
     needs: test
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -145,6 +148,7 @@ jobs:
             if [ -d "$APP_DIR" ] && [ "$(ls -A "$APP_DIR" 2>/dev/null || true)" ]; then
               rsync -a \
                 --exclude='.env' \
+                --exclude='backups/' \
                 --exclude='storage/logs/' \
                 --exclude='storage/pdfs/' \
                 --exclude='storage/cache/' \
@@ -153,16 +157,16 @@ jobs:
                 "$APP_DIR/" "$BACKUP_DIR/files/"
             fi
 
-            if command -v mysqldump >/dev/null 2>&1; then
-              mysqldump \
-                -h "${{ secrets.DB_HOST }}" \
-                -P "${{ secrets.DB_PORT }}" \
-                -u "${{ secrets.DB_USER }}" \
-                -p"${{ secrets.DB_PASS }}" \
-                "${{ secrets.DB_NAME }}" > "$BACKUP_DIR/db/database.sql"
-            else
-              echo "WARNING: mysqldump not found"
-            fi
+            # No backup, no deploy. MYSQL_PWD keeps the password out of the process list.
+            command -v mysqldump >/dev/null 2>&1 || { echo "mysqldump not found - deploy stopped"; exit 1; }
+            MYSQL_PWD='${{ secrets.DB_PASS }}' mysqldump \
+              -h "${{ secrets.DB_HOST }}" \
+              -P "${{ secrets.DB_PORT }}" \
+              -u "${{ secrets.DB_USER }}" \
+              --single-transaction --no-tablespaces \
+              "${{ secrets.DB_NAME }}" > "$BACKUP_DIR/db/database.sql"
+            test -s "$BACKUP_DIR/db/database.sql"
+            chmod 600 "$BACKUP_DIR/db/database.sql"
 
             echo "=== Preserving runtime files ==="
             TMP_PRESERVE="/tmp/nakladna-preserve-${STAMP}"
@@ -172,6 +176,21 @@ jobs:
             [ -d "$APP_DIR/storage/pdfs" ] && cp -a "$APP_DIR/storage/pdfs" "$TMP_PRESERVE/pdfs" || true
             [ -d "$APP_DIR/storage/uploads" ] && cp -a "$APP_DIR/storage/uploads" "$TMP_PRESERVE/storage_uploads" || true
             [ -d "$APP_DIR/public/uploads" ] && cp -a "$APP_DIR/public/uploads" "$TMP_PRESERVE/uploads" || true
+
+            echo "=== Maintenance mode + rollback on any failure ==="
+            MAINTENANCE="$APP_DIR/storage/maintenance.flag"
+            rollback() {
+              echo "DEPLOY FAILED - restoring application files from $BACKUP_DIR/files"
+              if [ -n "$(ls -A "$BACKUP_DIR/files" 2>/dev/null || true)" ]; then
+                rsync -a "$BACKUP_DIR/files/" "$APP_DIR/" || true
+                [ -d "$PUBLIC_DIR" ] && rsync -a --delete --exclude='.app_root' --exclude='uploads/' "$APP_DIR/public/" "$PUBLIC_DIR/" || true
+              fi
+              rm -f "$MAINTENANCE"
+              echo "Database was NOT restored (migrations are additive). Dump: $BACKUP_DIR/db/database.sql"
+            }
+            trap rollback ERR
+            mkdir -p "$APP_DIR/storage"
+            touch "$MAINTENANCE"
 
             echo "=== Extracting release ==="
             mkdir -p "$APP_DIR"
@@ -222,29 +241,12 @@ jobs:
             echo "=== Clear cache ==="
             find "$APP_DIR/storage/cache" -type f -delete 2>/dev/null || true
 
-            echo "=== Health check ==="
+            echo "=== Release check (read-only) ==="
+            rm -f "$MAINTENANCE"
             sleep 2
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${APP_URL}/health" || echo "000")
-            if [ "$HTTP_STATUS" != "200" ]; then
-              echo "HEALTH CHECK FAILED: $HTTP_STATUS - rolling back application files"
-              if [ -d "$BACKUP_DIR/files" ] && [ "$(ls -A "$BACKUP_DIR/files" 2>/dev/null || true)" ]; then
-                rsync -a "$BACKUP_DIR/files/" "$APP_DIR/"
-                if [ -d "$PUBLIC_DIR" ]; then
-                  rsync -a --delete \
-                    --exclude='uploads/' \
-                    "$APP_DIR/public/" "$PUBLIC_DIR/"
-                fi
-              fi
-              exit 1
-            fi
-
-            echo "=== MVP smoke tests ==="
-            php bin/smoke_mvp.php
-            php bin/smoke_invoice.php
-            php bin/smoke_subscription.php
-            php bin/smoke_settings.php
-            php bin/smoke_logo.php
-            php bin/smoke_roles.php
+            php bin/post_deploy_check.php "$APP_URL"
+            trap - ERR
+            HTTP_STATUS=200
 
             echo "=== Deploy successful ==="
             echo "Backup: $BACKUP_DIR"

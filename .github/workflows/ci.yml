@@ -1,0 +1,61 @@
+# PHASE 16 — tests against a real, empty MariaDB: on every push/PR and nightly. It never deploys.
+# Browser suites (tools/browser) need installed browsers and local servers and run on a developer machine.
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 21 * * *'   # 02:00 Dushanbe
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3']
+        mariadb: ['10.4', '10.11']
+    services:
+      db:
+        image: mariadb:${{ matrix.mariadb }}
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+        ports: ['3308:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_TEST_MODE: '1'
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3308'
+      DB_DATABASE: nakladna_e2e_scratch
+      DB_USERNAME: savfin_e2e
+      DB_PASSWORD: ci-scratch-only
+      DRILL_DB_USERNAME: root
+      DRILL_DB_PASSWORD: ci-root-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mbstring, gd, zip, curl, bcmath
+      - run: composer install --no-interaction
+      - run: composer audit
+      - name: Scratch database and test user
+        run: |
+          mysql -h 127.0.0.1 -P 3308 -uroot -pci-root-only -e "
+            SET GLOBAL max_connections = 400;
+            CREATE DATABASE nakladna_e2e_scratch CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+            CREATE USER 'savfin_e2e'@'%' IDENTIFIED BY 'ci-scratch-only';
+            GRANT ALL PRIVILEGES ON nakladna_e2e_scratch.* TO 'savfin_e2e'@'%';"
+          printf 'DB_USERNAME=savfin_e2e\nDB_PASSWORD=ci-scratch-only\n' > .e2e-db-credentials
+      - run: php bin/migrate.php
+      - run: vendor/bin/phpunit --colors=never
+      - name: Concurrency (payments, stock)
+        run: |
+          php bin/test_concurrent_payments.php
+          php bin/test_concurrent_stock.php
+      - name: Migration rehearsal (from zero and 047 to latest)
+        run: php bin/test_migration_upgrade.php

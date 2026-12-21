@@ -77,6 +77,14 @@ class ProductController
             Response::redirect('/products/create');
         }
 
+        try {
+            \App\Services\BillingService::assertWithinLimit($companyId, 'products');
+        } catch (\RuntimeException $e) {
+            $_SESSION['product_error'] = $e->getMessage();
+            $_SESSION['product_old']   = $_POST;
+            Response::redirect('/products/create');
+        }
+
         $id = Product::create($companyId, [
             'name'           => trim((string)$_POST['name']),
             'category_id'    => (int)($_POST['category_id'] ?? 0),

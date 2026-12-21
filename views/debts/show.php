@@ -65,6 +65,7 @@
     <?= \App\Helpers\Csrf::field() ?>
     <input type="hidden" name="invoice_id" value="<?= $inv['id'] ?>">
     <input type="hidden" name="client_id" value="<?= $client['id'] ?>">
+    <input type="hidden" name="idempotency_key" value="<?= bin2hex(random_bytes(16)) ?>">
     <div style="display:flex; gap:10px; align-items:center;">
       <input type="number" name="amount" class="form-control"
              step="0.01" min="0.01" max="<?= $inv['debt_amount'] ?>"

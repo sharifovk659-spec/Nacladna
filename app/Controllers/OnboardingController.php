@@ -19,6 +19,10 @@ class OnboardingController
     {
         AuthMiddleware::check();
 
+        if (\App\Middleware\CurrentCompanyMiddleware::hasSuspendedCompany((int)$_SESSION['user_id'])) {
+            Response::redirect('/suspended');
+        }
+
         $db = Database::getInstance();
         $st = $db->prepare('SELECT id FROM company_users WHERE user_id = ? AND status = ? LIMIT 1');
         $st->execute([(int)$_SESSION['user_id'], 'active']);
@@ -34,6 +38,10 @@ class OnboardingController
         $fieldErrors = $_SESSION['onboarding_field_errors'] ?? [];
         $old = $_SESSION['onboarding_old'] ?? [];
         unset($_SESSION['onboarding_error'], $_SESSION['onboarding_field_errors'], $_SESSION['onboarding_old']);
+        if (!$old && !empty($_SESSION['platform_invite'])) {
+            $invite = \App\Services\PlatformInviteService::findPending((string)$_SESSION['platform_invite']);
+            if ($invite) { $old = ['name' => $invite['company_name']]; }
+        }
 
         ob_start();
         require ROOT_DIR . '/views/onboarding/index.php';
@@ -45,6 +53,9 @@ class OnboardingController
     {
         AuthMiddleware::check();
         Csrf::verifyRequest();
+        if (\App\Middleware\CurrentCompanyMiddleware::hasSuspendedCompany((int)$_SESSION['user_id'])) {
+            Response::redirect('/suspended');
+        }
 
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $limiter = new RateLimiter();
@@ -130,6 +141,11 @@ class OnboardingController
 
             $sub = Subscription::findForCompany($companyId);
             $trialEnd = (string)($sub['ends_at'] ?? $sub['trial_end'] ?? date('Y-m-d H:i:s', strtotime('+3 days')));
+
+            if (!empty($_SESSION['platform_invite'])) {
+                \App\Services\PlatformInviteService::consume((string)$_SESSION['platform_invite'], $companyId);
+                unset($_SESSION['platform_invite']);
+            }
 
             $db->commit();
 

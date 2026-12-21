@@ -117,8 +117,9 @@ function record(name, pass, detail) {
         const qtyVal = await card.locator('.ret-qty').inputValue();
         record('stepper increments quantity to 1', qtyVal === '1', `qty=${qtyVal}`);
 
-        await page.locator('#returnSubmit').click();
-        await page.waitForTimeout(1200);
+        // The page reloads itself ~900 ms after a successful return; wait for that reload instead of guessing a fixed delay.
+        await Promise.all([page.waitForNavigation({ timeout: 15000 }).catch(() => {}), page.locator('#returnSubmit').click()]);
+        await page.waitForLoadState('networkidle');
         record('return submitted (UI)', true, 'see screenshot/network for confirmation');
 
         // Client card page

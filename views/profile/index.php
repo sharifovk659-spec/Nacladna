@@ -8,7 +8,7 @@
     <img src="<?= htmlspecialchars($user['photo_url']) ?>" style="width:60px;height:60px;border-radius:50%;object-fit:cover;">
     <?php else: ?>
     <div style="width:60px;height:60px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff;">
-      <?= mb_substr($user['first_name'], 0, 1) ?>
+      <?= htmlspecialchars(mb_substr((string)$user['first_name'], 0, 1)) ?>
     </div>
     <?php endif; ?>
     <div>
@@ -43,15 +43,21 @@
 
 <!-- Links -->
 <div class="card" style="margin-top:4px;">
+  <?php if (\App\Middleware\PermissionMiddleware::can('subscription.view')): ?>
   <a href="/subscription" class="list-item" style="box-shadow:none; padding:10px 0;">
     <span>💳 Подписка</span><span>→</span>
   </a>
+  <?php endif; ?>
+  <?php if (\App\Middleware\PermissionMiddleware::can('debts.view')): ?>
   <a href="/debts" class="list-item" style="box-shadow:none; padding:10px 0;">
     <span>📊 Долги</span><span>→</span>
   </a>
+  <?php endif; ?>
+  <?php if (\App\Middleware\PermissionMiddleware::can('reports.view')): ?>
   <a href="/reports" class="list-item" style="box-shadow:none; padding:10px 0;">
     <span>📈 Отчёты и сверка</span><span>→</span>
   </a>
+  <?php endif; ?>
 </div>
 
 <div style="margin-top:8px;">

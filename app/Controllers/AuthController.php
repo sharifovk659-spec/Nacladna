@@ -303,6 +303,7 @@ class AuthController
 
     public function logout(): void
     {
+        Csrf::verifyRequest(); // the CRM cookie is SameSite=None, so logout must not be forgeable cross-site
         $userId = $_SESSION['user_id'] ?? null;
         $companyId = $_SESSION['company_id'] ?? null;
 

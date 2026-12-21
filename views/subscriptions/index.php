@@ -22,6 +22,8 @@ $tariffs = $tariffs ?? Subscription::tariffs();
 
 
 
+<?php if (!empty($flashError)): ?><div class="alert alert-error" data-testid="flash-error"><?= htmlspecialchars($flashError) ?></div><?php endif; ?>
+
 <div class="sub-page">
 
   <div class="card sub-hero">
@@ -77,6 +79,23 @@ $tariffs = $tariffs ?? Subscription::tariffs();
   </div>
 
 
+
+  <?php if (!empty($paymentInstructions)): ?><div class="card" data-testid="pay-instructions"><h3>Как оплатить</h3><p style="white-space:pre-line;margin:0;"><?= htmlspecialchars($paymentInstructions) ?></p></div><?php endif; ?>
+  <?php if (!empty($payments) && $payments[0]['status'] === 'rejected'): ?>
+  <div class="alert alert-error" data-testid="pay-rejected">Оплата не подтверждена, подписка не продлена. Если деньги списаны, не платите повторно до сверки — <a href="/support">напишите в поддержку</a>.</div>
+  <?php endif; ?>
+  <?php if (!empty($payments)): ?>
+  <div class="card" data-testid="my-payments"><h3>Мои заявки и оплаты</h3>
+    <div class="mobile-list">
+    <?php foreach ($payments as $p): ?>
+      <div class="list-item"><div class="list-item-body">
+        <div class="list-item-title">№<?= (int)$p['id'] ?> · <?= htmlspecialchars($p['plan_name']) ?> · <?= Subscription::formatPriceSom((float)$p['amount']) ?></div>
+        <div class="list-item-sub"><?= date('d.m.Y H:i', strtotime((string)$p['created_at'])) ?><?php if ($p['status'] === 'confirmed' && $p['period_end']): ?> · до <?= date('d.m.Y', strtotime((string)$p['period_end'])) ?><?php endif; ?><?php if ($p['status'] === 'rejected'): ?> · <?= htmlspecialchars((string)$p['reject_reason']) ?><?php endif; ?></div>
+      </div><div class="list-item-right"><strong><?= ['pending' => 'Ожидает', 'confirmed' => 'Оплачено', 'rejected' => 'Отклонено'][$p['status']] ?></strong></div></div>
+    <?php endforeach; ?>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <div class="card sub-tariffs-card">
 
@@ -159,6 +178,7 @@ $tariffs = $tariffs ?? Subscription::tariffs();
     <form method="POST" action="/subscription/request" class="sub-request-form" id="subRequestForm">
 
       <?= \App\Helpers\Csrf::field() ?>
+      <input type="hidden" name="idempotency_key" value="<?= bin2hex(random_bytes(16)) ?>">
 
       <label class="form-label" for="period_months">Выбранный период</label>
 
@@ -192,7 +212,10 @@ $tariffs = $tariffs ?? Subscription::tariffs();
 
 
 
-      <button type="submit" class="btn btn-primary btn-full sub-submit-btn" <?= $readOnly ? 'disabled' : '' ?>>
+      <label class="form-label" for="promo_code">Промокод (если есть)</label>
+      <input type="text" name="promo_code" id="promo_code" class="form-control" maxlength="40" autocomplete="off" autocapitalize="characters">
+
+      <button type="submit" class="btn btn-primary btn-full sub-submit-btn">
 
         Запросить активацию
 
@@ -200,19 +223,22 @@ $tariffs = $tariffs ?? Subscription::tariffs();
 
     </form>
 
-    <?php if ($readOnly): ?>
-
-      <p class="muted sub-hint">Подписка истекла — просмотр только. Запрос недоступен.</p>
-
-    <?php else: ?>
-
-      <p class="muted sub-hint">Нажмите на карточку или выберите в списке — затем отправьте запрос.</p>
-
-    <?php endif; ?>
+    <p class="muted sub-hint"><?= $readOnly ? 'Подписка истекла: данные доступны только для просмотра. Отправьте запрос, чтобы продлить.' : 'Нажмите на карточку или выберите в списке — затем отправьте запрос.' ?></p>
 
   </div>
 
 
+
+  <details class="card" data-testid="enterprise" style="padding:14px">
+    <summary style="cursor:pointer;font-weight:700;min-height:28px">Enterprise — индивидуальные условия</summary>
+    <form method="POST" action="/subscription/enterprise" style="margin-top:10px"><?= \App\Helpers\Csrf::field() ?>
+      <div class="form-group"><label class="form-label" for="e_staff">Сотрудников</label><input id="e_staff" class="form-control" type="number" name="staff" min="1" required></div>
+      <div class="form-group"><label class="form-label" for="e_wh">Складов</label><input id="e_wh" class="form-control" type="number" name="warehouses" min="1" required></div>
+      <div class="form-group"><label class="form-label" for="e_contact">Контакт (телефон, e-mail или @username)</label><input id="e_contact" class="form-control" name="contact" maxlength="150" required></div>
+      <button type="submit" class="btn btn-secondary btn-full">Отправить заявку</button>
+    </form>
+  </details>
+  <p style="text-align:center"><a href="/support">Нужна помощь? Написать в поддержку</a></p>
 
   <?php if (!empty($history)): ?>
 

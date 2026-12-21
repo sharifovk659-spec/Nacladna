@@ -29,6 +29,13 @@ class CurrentCompanyMiddleware
         $st->execute([$userId]);
         $rows = $st->fetchAll();
 
+        if (!$rows && self::hasSuspendedCompany($userId)) {
+            if (self::isApi()) {
+                Response::json(['error' => 'Компания приостановлена администратором.', 'code' => 'COMPANY_SUSPENDED'], 403);
+            }
+            Response::redirect('/suspended');
+        }
+
         if (!$rows) {
             unset($_SESSION['company_id'], $_SESSION['company_name'], $_SESSION['company_role'], $_SESSION['sub_status']);
             if (self::isApi()) {
@@ -51,6 +58,16 @@ class CurrentCompanyMiddleware
         $_SESSION['company_role'] = $row['role'];
 
         \App\Models\Permission::syncSession($userId, (int)$row['id']);
+    }
+
+    public static function hasSuspendedCompany(int $userId): bool
+    {
+        $st = Database::getInstance()->prepare(
+            "SELECT 1 FROM company_users cu JOIN companies c ON c.id = cu.company_id
+             WHERE cu.user_id = ? AND cu.status = 'active' AND c.status = 'suspended' LIMIT 1"
+        );
+        $st->execute([$userId]);
+        return (bool)$st->fetchColumn();
     }
 
     public static function companyId(): int

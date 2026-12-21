@@ -164,11 +164,10 @@ class ReturnController
             'Слишком много возвратов за минуту.'
         );
 
+        Csrf::verifyRequest(); // JSON callers send X-CSRF-TOKEN
+
         $payload = json_decode((string)file_get_contents('php://input'), true);
         if (!is_array($payload)) { Response::json(['error' => 'invalid_json'], 400); return; }
-
-        // JSON-posted CSRF is already validated upstream by apiCsrf gate on this route.
-        Csrf::verifyRequest();
 
         try {
             $result = ReturnService::create($companyId, $userId, $payload);

@@ -31,14 +31,14 @@ Legend: **I** = IMPLEMENTED, **P** = PARTIAL, **PL** = PLANNED, **NV** = NOT VER
 | FR-23 | Company settings | `SettingsController`, `ProfileController` | `companies` incl. logo & language | `/settings`, `/profile` | — | — | smoke_settings, smoke_logo | **I** |
 | FR-24 | Audit Log | `ActivityLogger` | `activity_logs` | admin view | — | yes | — | **P** (coverage incomplete) |
 | FR-25 | Import / Export | — | — | — | — | — | — | **PL** |
-| FR-26 | Super Admin | `AdminAuthController`, `AdminDashboardController`, `AdminCompanyController` | reads all tenant tables | `/admin*` | — | main | smoke_mvp (indirectly) | **P** |
-| FR-27 | Marketing website | — | — | — | — | — | — | **PL** |
+| FR-26 | Super Admin | `AdminAuthController`, `PlatformController`, `BillingService` | reads all tenant tables | `/admin*` | — | main | smoke_mvp (indirectly) | **I** (local; PHASE 13) |
+| FR-27 | Marketing website | `SiteController`, `LeadService` | `platform_leads` | `/site`, `/pricing`, `/register`, `/contacts` | — | — | phase13_14_extras_verify | **I** (local; PHASE 14) |
 
 ## Counts
 
 - Total FRs: **27**.
-- **IMPLEMENTED (I): 7** — FR-01, FR-02, FR-04, FR-11, FR-20, FR-22, FR-23.
-- **PARTIAL (P): 14** — FR-03, FR-05, FR-06, FR-07, FR-08, FR-10, FR-12, FR-15, FR-16, FR-17, FR-18, FR-19, FR-24, FR-26.
+- **IMPLEMENTED (I): 8** — FR-01, FR-02, FR-04, FR-11, FR-20, FR-22, FR-23, FR-26 (local).
+- **PARTIAL (P): 13** — FR-03, FR-05, FR-06, FR-07, FR-08, FR-10, FR-12, FR-15, FR-16, FR-17, FR-18, FR-19, FR-24.
 - **PLANNED (PL): 6** — FR-09, FR-13, FR-14, FR-21, FR-25, FR-27.
 
 7 + 14 + 6 = 27. ✅

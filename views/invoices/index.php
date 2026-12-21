@@ -6,6 +6,7 @@ function invoiceBadge(string $status): array {
     return match ($status) {
         'paid' => ['badge-paid', 'Оплачено'],
         'partial' => ['badge-partial', 'Частично'],
+        'returned' => ['badge-secondary', 'Возвращено'],
         'cancelled' => ['badge-secondary', 'Отменено'],
         'draft' => ['badge-secondary', 'Черновик'],
         default => ['badge-debt', 'Не оплачено'],
@@ -27,7 +28,7 @@ function invoiceBadge(string $status): array {
       <input type="date" name="date_to" value="<?= htmlspecialchars($date_to ?? '') ?>" class="form-control" aria-label="По дату">
     </div>
     <div class="status-links">
-      <?php foreach (['' => 'Все', 'draft' => 'Черновик', 'unpaid' => 'Не оплачено', 'partial' => 'Частично', 'paid' => 'Оплачено', 'cancelled' => 'Отменено'] as $value => $label): ?>
+      <?php foreach (['' => 'Все', 'draft' => 'Черновик', 'unpaid' => 'Не оплачено', 'partial' => 'Частично', 'paid' => 'Оплачено', 'returned' => 'Возвращено', 'cancelled' => 'Отменено'] as $value => $label): ?>
         <button type="submit" name="status" value="<?= htmlspecialchars($value) ?>" class="btn btn-sm <?= ($status ?? '') === $value ? 'btn-primary' : 'btn-secondary' ?>"><?= htmlspecialchars($label) ?></button>
       <?php endforeach; ?>
     </div>

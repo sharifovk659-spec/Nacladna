@@ -157,4 +157,15 @@ class PaymentServiceAllocationTest extends TestCase
         $this->expectExceptionMessageMatches('/причину/u');
         PaymentService::reverse(self::$companyId, $pay['payment_id'], '   ', self::$userId);
     }
+
+    public function testApplyMultiReportsExactAllocatedAndLeftover(): void
+    {
+        $st = \App\Core\Database::getInstance()->prepare("SELECT COALESCE(SUM(debt_amount),0) FROM invoices WHERE company_id=? AND client_id=? AND status IN ('unpaid','partial') AND deleted_at IS NULL");
+        $this->sell(1);
+        $st->execute([self::$companyId, self::$clientId]);
+        $debt = (string)$st->fetchColumn();
+        $r = PaymentService::applyMulti(self::$companyId, self::$clientId, bcadd($debt, '12.34', 2), 'cash', self::$userId);
+        $this->assertSame(bcadd($debt, '0', 2), $r['allocated']);
+        $this->assertSame('12.34', $r['leftover']);
+    }
 }

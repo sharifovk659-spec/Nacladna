@@ -49,3 +49,11 @@ Or push to `main` / `master` after secrets exist.
 3. Deploy job: backup → extract → composer → migrate → health → `smoke_mvp` + `smoke_invoice`
 
 Production `.env`, uploads, PDFs, and logs are preserved on each deploy.
+
+## Release notes for Phase 13–15 (not yet deployed)
+1. Follow `RELEASE-CHECKLIST.md`. The workflow is manual (Run workflow) and applies migrations 048–053.
+2. `.env`: `APP_KEY` (recommended), `TELEGRAM_BOT_USERNAME`, optional `MARKETING_HOST`, `MARKETING_GA_ID`, `BACKUP_DIR`, `TRUSTED_PROXIES`, `RATE_LIMIT_LEAD`, `ADMIN_MFA_REQUIRED`. `SESSION_SAME_SITE` now affects only the admin cookie.
+3. First admin login asks to enrol an authenticator app.
+4. Cron: `deploy/crontab.example` (backup, retention, expiry reminders).
+5. Maintenance mode no longer blocks `/admin`.
+6. After deploy: check headers externally, open the Mini App in Telegram Web, Android and iOS.

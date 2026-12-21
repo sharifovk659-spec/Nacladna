@@ -62,7 +62,7 @@ class ReturnServiceIntegrationTest extends TestCase
             'payment_method' => 'cash',
             'status' => 'unpaid',
             'invoice_date' => date('Y-m-d'),
-            'idempotency_key' => 'ret-sale-' + $qty,
+            'idempotency_key' => 'ret-sale-' . bin2hex(random_bytes(8)),
         ]);
     }
 
@@ -223,5 +223,65 @@ class ReturnServiceIntegrationTest extends TestCase
         $inv = $db->query("SELECT paid_amount, debt_amount FROM invoices WHERE id={$invoiceId}")->fetch();
         $this->assertSame('1000.00', (string)$inv['paid_amount']);
         $this->assertSame('1000.00', (string)$inv['debt_amount']);
+    }
+
+    public function testFullReturnIsLabelledAndInvoiceCannotRestockTwice(): void
+    {
+        $db = Database::getInstance();
+        $sale = $this->createSale(2, 0.0);
+        $id = (int)$sale['id'];
+        $item = (int)$db->query("SELECT id FROM invoice_items WHERE invoice_id = {$id}")->fetchColumn();
+        ReturnService::create(self::$companyId, self::$userId, [
+            'source_invoice_id' => $id,
+            'items' => [['source_invoice_item_id' => $item, 'quantity' => 2, 'condition' => 'intact']],
+            'idempotency_key' => bin2hex(random_bytes(16)),
+        ]);
+        $row = $db->query("SELECT status, payment_status FROM invoices WHERE id = {$id}")->fetch();
+        $this->assertSame(['returned', 'returned'], [$row['status'], $row['payment_status']]);
+        $stock = fn() => $db->query('SELECT stock_quantity FROM products WHERE id = ' . self::$productId)->fetchColumn();
+        $before = $stock();
+        foreach (['cancel', 'softDelete'] as $action) {
+            try {
+                InvoiceService::{$action}($id, self::$companyId, self::$userId);
+                $this->fail($action . ' must be refused after a return');
+            } catch (\Throwable $e) {
+                $this->assertSame(\App\Models\Invoice::HAS_RETURNS_ERROR, $e->getMessage());
+            }
+        }
+        $this->assertSame($before, $stock());
+    }
+
+    /** Invoice discount and line discount are prorated to the returned quantity; prior returns lower what is left. */
+    public function testDiscountProrationAndRemainingQuantity(): void
+    {
+        $db = Database::getInstance();
+        // 10 × 500 with 200 off the line and 480 off the document: subtotal 4800, total 4320.
+        $sale = InvoiceService::create(self::$companyId, self::$userId, [
+            'client_id' => self::$clientId,
+            'items' => [['product_id' => self::$productId, 'quantity' => 10, 'unit_price' => 500, 'discount' => 200]],
+            'discount' => 480, 'paid_amount' => 0, 'payment_method' => 'cash', 'status' => 'unpaid',
+            'invoice_date' => date('Y-m-d'), 'idempotency_key' => 'ret-disc-' . bin2hex(random_bytes(8)),
+        ]);
+        $id = (int)$sale['id'];
+        $item = (int)$db->query("SELECT id FROM invoice_items WHERE invoice_id={$id}")->fetchColumn();
+        $back = fn(int $qty) => ReturnService::create(self::$companyId, self::$userId, [
+            'source_invoice_id' => $id,
+            'items' => [['source_invoice_item_id' => $item, 'quantity' => $qty, 'condition' => 'intact']],
+            'idempotency_key' => bin2hex(random_bytes(16)),
+        ]);
+        $first = $back(5);
+        $line = $db->query("SELECT line_total FROM invoice_items WHERE id={$item}")->fetchColumn();
+        $total = $db->query("SELECT total FROM invoices WHERE id={$id}")->fetchColumn();
+        $this->assertSame(['4800.00', '4320.00'], [(string)$line, (string)$total]);
+        // 2500 gross − half of the 480 document discount − half of the 200 line discount.
+        $this->assertSame('2160.00', $first['total_credit']);
+        $share = $db->query("SELECT line_discount_share FROM return_items WHERE return_id=" . (int)$first['id'])->fetchColumn();
+        $this->assertSame('340.00', (string)$share);
+        try {
+            $back(6);
+            $this->fail('only 5 are left to return');
+        } catch (ReturnException $e) {
+            $this->assertStringContainsString('Нельзя вернуть больше', $e->getMessage());
+        }
     }
 }

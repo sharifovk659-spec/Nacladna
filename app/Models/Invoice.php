@@ -9,6 +9,9 @@ class Invoice
     public const PAYMENT_METHODS = ['cash', 'card', 'bank', 'transfer'];
     public const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'];
     public const STATUSES = ['draft', 'unpaid', 'partial', 'paid', 'cancelled'];
+    /** 'returned' is set by ReturnService only: filterable, never submitted by a form. */
+    public const FILTER_STATUSES = ['draft', 'unpaid', 'partial', 'paid', 'returned', 'cancelled'];
+    public const HAS_RETURNS_ERROR = 'По накладной оформлен возврат: изменить, отменить или удалить её нельзя (товар уже вернулся на склад).';
 
     public static function all(
         int $companyId,
@@ -31,7 +34,7 @@ class Invoice
             array_push($params, $like, $like, $like);
         }
 
-        if (in_array($status, self::STATUSES, true)) {
+        if (in_array($status, self::FILTER_STATUSES, true)) {
             $where .= " AND i.status = ?";
             $params[] = $status;
         }
@@ -188,6 +191,7 @@ class Invoice
                 $db->commit();
                 return true;
             }
+            self::assertNoReturns($db, $companyId, $invoiceId);
             if (($invoice['source_type'] ?? null) === 'agent_order') {
                 throw new \RuntimeException('Отмена накладной по заказу агента пока не поддерживается.');
             }
@@ -263,6 +267,8 @@ class Invoice
 
         $db->beginTransaction();
         try {
+            self::findForUpdateInTx($db, $invoiceId, $companyId); // same row lock a concurrent return takes
+            self::assertNoReturns($db, $companyId, $invoiceId);
             if ($invoice['status'] !== 'cancelled') {
                 self::restoreStock($db, $companyId, $invoiceId, $userId);
             }
@@ -318,6 +324,7 @@ class Invoice
                 if ($existing['status'] === 'cancelled') {
                     throw new \RuntimeException('Отменённую накладную нельзя редактировать.');
                 }
+                self::assertNoReturns($db, $companyId, $invoiceId);
                 $oldAffectedStock = !in_array($existing['status'], ['draft', 'cancelled'], true);
                 if ($oldAffectedStock) {
                     self::restoreStock($db, $companyId, $invoiceId, $userId);
@@ -692,6 +699,21 @@ class Invoice
             if ($warehouseId !== null) {
                 \App\Services\StockService::reverseSale($companyId, (int)$warehouseId, (int)$item['product_id'], (string)$item['quantity'], $userId, $invoiceId);
             }
+        }
+    }
+
+    /** Cancel/edit/delete restore the SOLD quantity, so after a return they would put goods into stock twice. */
+    public static function hasReturns(int $companyId, int $invoiceId): bool
+    {
+        $st = Database::getInstance()->prepare("SELECT 1 FROM returns WHERE company_id = ? AND source_invoice_id = ? AND status <> 'cancelled' LIMIT 1");
+        $st->execute([$companyId, $invoiceId]);
+        return (bool)$st->fetchColumn();
+    }
+
+    private static function assertNoReturns(\PDO $db, int $companyId, int $invoiceId): void
+    {
+        if (self::hasReturns($companyId, $invoiceId)) {
+            throw new \RuntimeException(self::HAS_RETURNS_ERROR);
         }
     }
 

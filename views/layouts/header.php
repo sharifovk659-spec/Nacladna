@@ -1,7 +1,7 @@
 <header class="top-header">
   <h1 class="page-title"><?= htmlspecialchars($pageTitle ?? 'Главная') ?></h1>
   <div class="header-actions">
-    <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent'): ?>
+    <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent' && \App\Middleware\PermissionMiddleware::can('subscription.view')): ?>
     <a href="/subscription" class="notif-btn" title="Подписка" aria-label="Подписка">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10zM10 21h4"/></svg>
     </a>
@@ -26,6 +26,6 @@ if (!empty($_SESSION['company_id'])) {
 }
 if ($showReadOnlyBanner): ?>
 <div class="readonly-banner page-body" style="margin:0;padding-top:12px;padding-bottom:0;">
-  Подписка истекла — доступ только для просмотра. <a href="/subscription">Продлить</a>
+  Подписка истекла — доступ только для просмотра. <?php if (\App\Middleware\PermissionMiddleware::can('subscription.view')): ?><a href="/subscription">Продлить</a><?php endif; ?>
 </div>
 <?php endif; ?>

@@ -219,6 +219,7 @@ class PdfService
 
         $termsLabel = match($invoice['payment_status'] ?? '') {
             'paid'    => 'Оплачено',
+            'returned' => 'Возвращено',
             'partial' => 'Частично оплачено',
             default   => 'В долг',
         };

@@ -6,14 +6,18 @@ unset($_SESSION['flash_success']);
 
 <div class="module-toolbar">
   <a href="/products" class="btn btn-secondary btn-sm">← Товары</a>
+  <?php if (\App\Middleware\PermissionMiddleware::can('warehouses.create')): ?>
   <a href="/warehouses/create" class="btn btn-primary btn-sm">+ Склад</a>
+  <?php endif; ?>
 </div>
 
 <?php if (empty($warehouses)): ?>
 <div class="empty-state">
   <div class="empty-icon"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 10.5 12 3l9 7.5M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg></div>
   <div class="empty-text">Складов пока нет</div>
+  <?php if (\App\Middleware\PermissionMiddleware::can('warehouses.create')): ?>
   <a href="/warehouses/create" class="btn btn-primary mt-16">Добавить склад</a>
+  <?php endif; ?>
 </div>
 <?php else: ?>
 <div class="mobile-list">

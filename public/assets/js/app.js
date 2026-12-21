@@ -78,7 +78,7 @@ document.querySelectorAll('[data-search-url]').forEach(input => {
       if (ct.includes('application/json')) {
         const data = await res.json();
         if (!res.ok) {
-          target.innerHTML = `<div class="muted" style="padding:8px;color:#ef4444;">${(data && data.error) || 'Ошибка поиска'}</div>`;
+          target.innerHTML = `<div class="muted" style="padding:8px;color:#ef4444;">${String((data && data.error) || 'Ошибка поиска').replace(/</g, '&lt;')}</div>`;
           return;
         }
         const list = Array.isArray(data) ? data : [];
@@ -86,10 +86,11 @@ document.querySelectorAll('[data-search-url]').forEach(input => {
           target.innerHTML = '<div class="muted" style="padding:8px;">Ничего не найдено</div>';
           return;
         }
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
         target.innerHTML = list.map((item) => {
           const name = item.name || item.title || '';
           const sub = item.phone || item.sku || item.unit || '';
-          return `<div class="search-hit" data-id="${item.id}"><strong>${name}</strong>${sub ? `<br><small class="muted">${sub}</small>` : ''}</div>`;
+          return `<div class="search-hit" data-id="${esc(item.id)}"><strong>${esc(name)}</strong>${sub ? `<br><small class="muted">${esc(sub)}</small>` : ''}</div>`;
         }).join('');
         return;
       }
@@ -121,3 +122,16 @@ style.textContent = `
   }
 }`;
 document.head.appendChild(style);
+
+// One POST per form: a double click must not send a money or stock operation twice. Forms handled by their own
+// script (preventDefault) are left alone; the flag is dropped after a while and when the page is restored.
+document.addEventListener('submit', function (e) {
+  var form = e.target;
+  if (e.defaultPrevented || String(form.method).toLowerCase() !== 'post') return;
+  if (form.dataset.sending) { e.preventDefault(); return; }
+  form.dataset.sending = '1';
+  setTimeout(function () { delete form.dataset.sending; }, 8000);
+});
+window.addEventListener('pageshow', function () {
+  document.querySelectorAll('form[data-sending]').forEach(function (f) { delete f.dataset.sending; });
+});

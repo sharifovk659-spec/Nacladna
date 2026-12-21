@@ -14,3 +14,8 @@ require __DIR__ . '/../vendor/autoload.php';
 \App\Core\Database::reset();
 $pdo = \App\Core\Database::getInstance();
 e2e_assert_app_conn($pdo);
+
+// Fixture for an empty database (CI): several integration tests attribute documents to "the first user".
+if ((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0) {
+    $pdo->exec("INSERT INTO users (telegram_id, first_name) VALUES (100000001, 'CI Fixture')");
+}

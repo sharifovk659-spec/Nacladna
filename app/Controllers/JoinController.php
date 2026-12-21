@@ -7,6 +7,25 @@ use App\Models\EmployeeInvite;
 
 class JoinController
 {
+    /** PHASE 13 (SA05) — company registration invite created by the platform. */
+    public function welcome(string $token): void
+    {
+        $invite = \App\Services\PlatformInviteService::findPending($token);
+        if (!$invite) {
+            http_response_code(404);
+            $pageTitle = 'Приглашение';
+            $error = 'Ссылка недействительна или истекла.';
+            $bodyClass = 'join-shell';
+            ob_start();
+            require ROOT_DIR . '/views/join/invalid.php';
+            $content = ob_get_clean();
+            require ROOT_DIR . '/views/layouts/app.php';
+            return;
+        }
+        $_SESSION['platform_invite'] = $token;
+        \App\Core\Response::redirect('/mini-app');
+    }
+
     public function show(string $token): void
     {
         $invite = EmployeeInvite::findPendingByToken($token);

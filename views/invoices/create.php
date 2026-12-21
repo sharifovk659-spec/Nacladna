@@ -324,7 +324,7 @@ $submitLabel = $isEdit ? 'Сохранить накладную' : 'Создат
 
 <script>
 const csrfToken = <?= json_encode(\App\Helpers\Csrf::token()) ?>;
-const initialItems = <?= json_encode($existingItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+const initialItems = <?= json_encode($existingItems, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 const initialClientId = <?= json_encode($initialClientId) ?>;
 const initialPaymentMethod = <?= json_encode($initialMethod) ?>;
 const initialStatus = <?= json_encode($initialStatus) ?>;

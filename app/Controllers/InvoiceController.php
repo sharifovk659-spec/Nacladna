@@ -73,6 +73,11 @@ class InvoiceController
             return;
         }
 
+        if (Invoice::hasReturns($companyId, (int)$id)) {
+            $_SESSION['invoice_error'] = Invoice::HAS_RETURNS_ERROR;
+            Response::redirect('/invoices/' . (int)$id);
+        }
+
         $pageTitle = 'Редактировать накладную';
         $preClientId = (int)($invoice['client_id'] ?? 0);
         $items = Invoice::getItems((int)$id);

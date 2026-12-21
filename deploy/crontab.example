@@ -1,0 +1,4 @@
+# Replace APP with the application directory. Times are server time.
+0 2 * * *   cd APP && php bin/backup.php        >> storage/logs/cron-backup.log 2>&1
+30 2 * * *  cd APP && php bin/retention.php     >> storage/logs/cron-retention.log 2>&1
+0 9 * * *   cd APP && php bin/notify_expiry.php >> storage/logs/cron-notify.log 2>&1

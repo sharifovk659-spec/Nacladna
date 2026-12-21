@@ -31,3 +31,33 @@ A phase is complete only when **every** box in its row is checked, with a link t
 4. If a gate cannot be met, mark **NOT VERIFIED — reason: …** and open an item in `RISK-REGISTER.md`.
 5. Skipping a gate is not allowed. A gate is either met, not met, or n/a with a reason.
 6. The owner closes a phase only after reviewing this table against evidence.
+
+## Phase 13 gate status (2026-12-19, local)
+- PASS: billing lifecycle, double payment, expiry/block/renew/data preserved, RBAC, tenant isolation, admin CSRF, 1366/390 px (PHPUnit + phase13_admin_verify.js).
+- NOT VERIFIED: PSP (none), 90-day/10-tenant real reconciliation, real Telegram Web/iOS.
+
+## Phase 13–15 gate status (2026-12-20, local scratch)
+Regression (sequential): PHPUnit 160/160; 07.x 17, 13, 15, 21, 16, 18; 08.x 16, 33, 26, 25, 19; hotfix 17; nav_fix 72; 09.x 27, 35, 41, 34, 36; 10.x 63, 30; 11 desktop 21 (Chrome, Edge, Firefox, WebKit; visual baseline refreshed for the subscription banner); 12 14; 13 admin 32; 13+14 extras 36; 15 security 11; mobile_redesign 20; smoke_roles PASS; `composer audit` clean. Public site: 12 pages x ru/tj x 1440/390 in four engines.
+| Phase | PASS | NOT VERIFIED / open |
+|---|---|---|
+| 13 | lifecycle, suspend/restore, promos, support, invites, MFA | 90-day/10-tenant real reconciliation, PSP, Telegram expiry messages |
+| 14 | lead lands in admin, ru/tj, SEO basics, opt-in analytics | separate hostname and staging lead test, legal review, e-mail |
+| 15 | 0 open high/critical (internal review), restore drill 2.3 s on scratch | external scan, drill on production-size data, off-server backups, sign-off |
+
+## Phase 13–16 gate status (2026-12-20 second pass, local scratch)
+
+Evidence: `tools/browser/phase16_full_verify.js` 22/22 (roles, every visible link, 6 widths, 4 engines, double clicks, UI = DB), `phase16_public_admin_verify.js` 8/8 (site 13 pages ru/tj, admin 31 sections), PHPUnit (incl. `ChaosTest`), `bin/test_migration_upgrade.php` 5/5, `bin/test_migration_safety.php` 15/15, backup + restore drill (64 tables, 2.6 s), mutation run on money code 16/16 non-equivalent mutants killed (3 equivalent), fresh-empty-database PHPUnit run.
+
+| Phase 16 criterion | Status |
+|---|---|
+| CI matrix | written (`ci.yml`), **NOT VERIFIED** — never run on GitHub; no browser suites in CI |
+| Fixtures | PASS — suite runs on an empty database |
+| Coverage ≥ 70 % on money code | **NOT VERIFIED** — no xdebug/pcov installed |
+| Mutation testing invoice/payment | PASS (hand-written mutants, not a full tool run) |
+| Load | **NOT VERIFIED** — only the single-threaded dev server (≈17 req/s, 0 failures) |
+| Chaos-lite | PASS (database down, maintenance mode) |
+| 7 consecutive green CI nights | **NOT MET** |
+
+**NO-GO blockers:** CI never green on GitHub; no external security scan; rollback and deploy never exercised on a real host or staging; real Telegram Web/Android/iOS not checked; legal review of privacy/terms; off-server backups not configured; owner sign-off.
+
+Final run on the final code (2026-12-20): PHPUnit 168/168 (631 assertions); all browser suites 07.x–16 PASS; smoke roles/mvp/invoice/settings, concurrent payments, `composer audit` PASS. Notes: the database was shut down from outside mid-run (only unfinished suites were re-run); `returns_lifecycle` failed once with `net::ERR_ABORTED` (cause not determined) and passed 13/13 on re-run; concurrent stock failed at `max_connections=151` (17 workers refused, data consistent) and passed 3/3 at 200 (limit restored).

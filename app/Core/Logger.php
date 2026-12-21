@@ -23,8 +23,17 @@ class Logger
         $time    = date('Y-m-d H:i:s');
         $file    = self::getLogDir() . "/app-{$date}.log";
         $ctx     = $context ? ' ' . json_encode($context, JSON_UNESCAPED_UNICODE) : '';
-        $line    = "[{$time}] [{$level}] {$message}{$ctx}" . PHP_EOL;
+        $line    = self::redact("[{$time}] [{$level}] {$message}{$ctx}") . PHP_EOL;
         file_put_contents($file, $line, FILE_APPEND | LOCK_EX);
+    }
+
+    /** Last line of defence: secrets never reach the log file, whatever a caller passes in. */
+    public static function redact(string $line): string
+    {
+        $line = preg_replace('/(?<!\d)\d{6,}:[A-Za-z0-9_-]{30,}/', '[bot-token]', $line);
+        $line = preg_replace('/("(?:[\w-]*(?:password|passwd|token|secret|init_?data|authorization|cookie|csrf)[\w-]*)"\s*:\s*)"(?:[^"\x5c]|\x5c.)*"/i', '$1"[hidden]"', $line);
+        $line = preg_replace('/\b(password|passwd|token|secret|hash)=([^&\s"\']+)/i', '$1=[hidden]', $line);
+        return $line;
     }
 
     public static function info(string $msg, array $ctx = []): void  { self::write('INFO',  $msg, $ctx); }

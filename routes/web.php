@@ -32,8 +32,10 @@ use App\Controllers\FinanceReportController;
 use App\Controllers\JoinController;
 use App\Controllers\MediaController;
 use App\Controllers\Admin\AdminAuthController;
-use App\Controllers\Admin\AdminDashboardController;
-use App\Controllers\Admin\AdminCompanyController;
+use App\Controllers\Admin\PlatformController;
+use App\Controllers\Admin\PlatformOpsController;
+use App\Controllers\SupportController;
+use App\Controllers\SiteController;
 use App\Controllers\TelegramBotController;
 
 /** @var Router $router */
@@ -48,7 +50,18 @@ $router->get('/media/company-logo/{companyId}', [MediaController::class, 'compan
 $router->get('/invoice/public/{uuid}', [InvoiceController::class, 'publicShow']);
 
 // Foundation home
-$router->get('/', [HomeController::class, 'index']);
+$router->get('/', SiteController::isMarketingHost() ? [SiteController::class, 'home'] : [HomeController::class, 'index']);
+
+// Public marketing website (PHASE 14)
+foreach (SiteController::PAGES as $page => $path) {
+    $router->get($path, [SiteController::class, $page]);
+}
+$router->get('/features/{slug}', [SiteController::class, 'feature']);
+$router->post('/register', [SiteController::class, 'submitRegister']);
+$router->post('/recover',  [SiteController::class, 'submitRecover']);
+$router->post('/contacts', [SiteController::class, 'submitContacts']);
+$router->get('/sitemap.xml', [SiteController::class, 'sitemap']);
+$router->get('/robots.txt',  [SiteController::class, 'robots']);
 
 // Mini App entry + Auth
 $router->get('/mini-app',         [AuthController::class, 'miniApp']);
@@ -154,6 +167,8 @@ $router->post('/api/payments/{paymentId}/reverse', [DebtController::class, 'apiR
 $router->get('/subscription',         [SubscriptionController::class, 'index']);
 $router->get('/subscription/expired', [SubscriptionController::class, 'expired']);
 $router->post('/subscription/request',[SubscriptionController::class, 'request']);
+$router->post('/subscription/enterprise',[SubscriptionController::class, 'enterprise']);
+$router->get('/suspended',            [SubscriptionController::class, 'suspended']);
 
 // Profile
 $router->get('/profile',             [ProfileController::class, 'index']);
@@ -165,6 +180,7 @@ $router->post('/settings',           [SettingsController::class, 'update']);
 
 // Employee invites (public token link)
 $router->get('/join/{token}',        [JoinController::class, 'show']);
+$router->get('/welcome/{token}',     [JoinController::class, 'welcome']);
 
 // Employees
 $router->get('/employees',                    [EmployeeController::class, 'index']);
@@ -254,15 +270,66 @@ $router->get('/agent/report',                [AgentCabinetController::class, 're
 $router->get('/admin',               [AdminAuthController::class, 'loginPage']);
 $router->post('/admin/login',        [AdminAuthController::class, 'login']);
 $router->post('/admin/logout',       [AdminAuthController::class, 'logout']);
-$router->get('/admin/dashboard',     [AdminDashboardController::class, 'index']);
-$router->get('/admin/companies',     [AdminCompanyController::class, 'index']);
-$router->get('/admin/companies/{id}', [AdminCompanyController::class, 'show']);
-$router->post('/admin/companies/{id}/activate',  [AdminCompanyController::class, 'activate']);
-$router->post('/admin/companies/{id}/suspend',   [AdminCompanyController::class, 'suspend']);
-$router->post('/admin/companies/{id}/extend',    [AdminCompanyController::class, 'extend']);
+$router->get('/admin/mfa',            [AdminAuthController::class, 'mfaPage']);
+$router->post('/admin/mfa',           [AdminAuthController::class, 'mfaVerify']);
+$router->get('/admin/dashboard', [PlatformController::class, 'dashboard']);
+$router->get('/admin/companies', [PlatformController::class, 'companies']);
+$router->get('/admin/companies/{id}', [PlatformController::class, 'companyShow']);
+$router->post('/admin/companies/{id}/activate', [PlatformController::class, 'activate']);
+$router->post('/admin/companies/{id}/extend', [PlatformController::class, 'extend']);
+$router->post('/admin/companies/{id}/suspend', [PlatformController::class, 'suspend']);
+$router->post('/admin/companies/{id}/restore', [PlatformController::class, 'restore']);
+$router->post('/admin/companies/{id}/payments', [PlatformController::class, 'addPayment']);
+$router->post('/admin/companies/{id}/members/{memberId}', [PlatformController::class, 'memberStatus']);
+$router->get('/admin/users', [PlatformController::class, 'users']);
+$router->get('/admin/plans', [PlatformController::class, 'plans']);
+$router->post('/admin/plans', [PlatformController::class, 'savePlan']);
+$router->get('/admin/payments', [PlatformController::class, 'payments']);
+$router->post('/admin/payments/{id}/confirm', [PlatformController::class, 'confirmPayment']);
+$router->post('/admin/payments/{id}/reject', [PlatformController::class, 'rejectPayment']);
+$router->get('/admin/revenue', [PlatformController::class, 'revenue']);
+$router->get('/admin/notifications', [PlatformController::class, 'notifications']);
+$router->get('/admin/logs', [PlatformController::class, 'logs']);
+$router->get('/admin/settings', [PlatformController::class, 'settings']);
+$router->post('/admin/settings', [PlatformController::class, 'saveSettings']);
+$router->post('/admin/settings/widget', [PlatformController::class, 'saveWidget']);
+$router->get('/admin/settings/widget-preview', [PlatformController::class, 'widgetPreview']);
+$router->post('/admin/admins', [PlatformController::class, 'saveAdmin']);
+$router->get('/admin/subscriptions', [PlatformOpsController::class, 'subscriptions']);
+$router->get('/admin/promos', [PlatformOpsController::class, 'promos']);
+$router->post('/admin/promos', [PlatformOpsController::class, 'savePromo']);
+$router->post('/admin/promos/{id}/toggle', [PlatformOpsController::class, 'togglePromo']);
+$router->get('/admin/support', [\App\Controllers\Admin\SupportCenterController::class, 'index']);
+$router->get('/admin/support/poll', [\App\Controllers\Admin\SupportCenterController::class, 'poll']);
+$router->get('/admin/support/file/{id}', [\App\Controllers\Admin\SupportCenterController::class, 'file']);
+$router->post('/admin/support/telegram/{action}', [\App\Controllers\Admin\SupportCenterController::class, 'telegram']);
+$router->get('/admin/support/{id}', [\App\Controllers\Admin\SupportCenterController::class, 'show']);
+$router->post('/admin/support/{id}/reply', [\App\Controllers\Admin\SupportCenterController::class, 'reply']);
+$router->post('/admin/support/{id}/status', [\App\Controllers\Admin\SupportCenterController::class, 'status']);
+$router->post('/admin/support/{id}/close', [\App\Controllers\Admin\SupportCenterController::class, 'close']);
+$router->post('/admin/support/{id}/access', [\App\Controllers\Admin\SupportCenterController::class, 'access']);
+$router->post('/admin/support/{id}/retry/{mid}', [\App\Controllers\Admin\SupportCenterController::class, 'retry']);
+$router->get('/admin/leads', [PlatformOpsController::class, 'leads']);
+$router->post('/admin/leads/{id}', [PlatformOpsController::class, 'updateLead']);
+$router->post('/admin/leads/{id}/delete', [PlatformOpsController::class, 'deleteLead']);
+$router->get('/admin/register', [PlatformOpsController::class, 'registerForm']);
+$router->post('/admin/invites', [PlatformOpsController::class, 'createInvite']);
+$router->get('/admin/backups', [PlatformOpsController::class, 'backups']);
+$router->get('/admin/security', [PlatformOpsController::class, 'security']);
+$router->post('/admin/security/mfa-reset', [PlatformOpsController::class, 'resetMfa']);
+$router->post('/admin/maintenance', [PlatformOpsController::class, 'maintenance']);
+
+// Support (tenant side, PHASE 13)
+$router->get('/support', [SupportController::class, 'index']);
+$router->post('/support', [SupportController::class, 'store']);
+$router->get('/support/file/{id}', [SupportController::class, 'file']);
+$router->get('/support/{id}', [SupportController::class, 'show']);
+$router->post('/support/{id}/reply', [SupportController::class, 'reply']);
+$router->post('/support/access/{id}/{action}', [SupportController::class, 'decideAccess']);
 
 // Telegram Bot Webhook
 $router->post('/bot/webhook',        [TelegramBotController::class, 'handle']);
+$router->post('/bot/support-webhook', [\App\Controllers\SupportWebhookController::class, 'handle']);
 
 // API endpoints
 $router->get('/api/clients/search',  [ClientController::class, 'search']);

@@ -57,6 +57,11 @@ class WarehouseController
             $error = 'Склад с таким названием уже существует.';
         }
 
+        if ($error === null) {
+            try { \App\Services\BillingService::assertWithinLimit($companyId, 'warehouses'); }
+            catch (\RuntimeException $e) { $error = $e->getMessage(); }
+        }
+
         if ($error !== null) {
             $_SESSION['warehouse_error'] = $error;
             $_SESSION['warehouse_old']   = $_POST;

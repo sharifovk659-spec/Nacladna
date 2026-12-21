@@ -18,20 +18,28 @@ function sb_active(string $path, string $prefix): string
     <a href="/dashboard" class="nav-item <?= $sbPath === '/' || sb_active($sbPath, '/dashboard') ? 'active' : '' ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11L12 3l9 8v10h-6v-7H9v7H3z"/></svg></span> Главная
     </a>
+    <?php if (\App\Middleware\PermissionMiddleware::can('clients.view')): ?>
     <a href="/clients" class="nav-item <?= sb_active($sbPath, '/clients') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-2a8 8 0 0 1 16 0v2"/></svg></span> Клиенты
     </a>
+    <?php endif; ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('invoices.view')): ?>
     <a href="/invoices" class="nav-item <?= sb_active($sbPath, '/invoices') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span> Накладные
     </a>
+    <?php endif; ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('reports.view')): ?>
     <a href="/reports" class="nav-item <?= sb_active($sbPath, '/reports') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20V13M22 20H2"/></svg></span> Отчёты
     </a>
+    <?php endif; ?>
 
     <div class="nav-group-label">Торговля</div>
+    <?php if (\App\Middleware\PermissionMiddleware::can('products.view')): ?>
     <a href="/products" class="nav-item <?= sb_active($sbPath, '/products') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8l9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span> Товары
     </a>
+    <?php endif; ?>
     <?php if (\App\Middleware\PermissionMiddleware::can('categories.view')): ?>
     <a href="/categories" class="nav-item <?= sb_active($sbPath, '/categories') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></span> Категории
@@ -103,12 +111,17 @@ function sb_active(string $path, string $prefix): string
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V21a2 2 0 0 1-4 0v-.09A1.7 1.7 0 0 0 8.96 19a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.04H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.4a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V2a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1.04 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.45.72.76 1.04 1H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.5 1z"/></svg></span> Настройки
     </a>
     <?php endif; ?>
+    <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent'): ?>
+    <a href="/support" class="nav-item <?= sb_active($sbPath, '/support') ?>">
+      <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></span> Поддержка
+    </a>
+    <?php endif; ?>
     <a href="/profile" class="nav-item <?= sb_active($sbPath, '/profile') ?>">
       <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"/></svg></span> Профиль
     </a>
   </nav>
   <div class="sidebar-footer">
-    <a href="/subscription" class="sub-status">
+    <a <?= \App\Middleware\PermissionMiddleware::can('subscription.view') ? 'href="/subscription"' : '' ?> class="sub-status">
       <?php
       $subStatus = $_SESSION['sub_status'] ?? 'unknown';
       echo match($subStatus) {

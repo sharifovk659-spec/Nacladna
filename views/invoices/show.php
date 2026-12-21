@@ -5,6 +5,7 @@ unset($_SESSION['flash_success'], $_SESSION['invoice_error']);
 [$badge, $label] = match ($invoice['status']) {
     'paid' => ['badge-paid', 'Оплачено'],
     'partial' => ['badge-partial', 'Частично'],
+    'returned' => ['badge-secondary', 'Возвращено'],
     'cancelled' => ['badge-secondary', 'Отменено'],
     'draft' => ['badge-secondary', 'Черновик'],
     default => ['badge-debt', 'Не оплачено'],
@@ -207,29 +208,43 @@ $id = (int)$invoice['id'];
   <?php endif; ?>
 
   <div class="inv-more">
-    <?php if ($invoice['status'] !== 'cancelled'): ?>
+    <?php $hasReturns = !empty($returnsHistory); // edit/cancel/delete would restock returned goods twice ?>
+    <?php if ($invoice['status'] !== 'cancelled' && !$hasReturns): ?>
+      <?php if (\App\Middleware\PermissionMiddleware::can('invoices.edit')): ?>
       <a href="/invoices/<?= $id ?>/edit" class="btn btn-secondary btn-full">Редактировать</a>
+      <?php endif; ?>
+      <?php if (\App\Middleware\PermissionMiddleware::can('invoices.create')): ?>
       <form method="POST" action="/invoices/<?= $id ?>/duplicate">
         <?= \App\Helpers\Csrf::field() ?>
         <button type="submit" class="btn btn-secondary btn-full">Дублировать</button>
       </form>
+      <?php endif; ?>
+      <?php if (\App\Middleware\PermissionMiddleware::can('invoices.cancel')): ?>
       <form method="POST" action="/invoices/<?= $id ?>/cancel" onsubmit="return confirm('Отменить накладную и вернуть остатки?')">
         <?= \App\Helpers\Csrf::field() ?>
         <button type="submit" class="btn btn-secondary btn-full">Отменить</button>
       </form>
+      <?php endif; ?>
     <?php else: ?>
+      <?php if ($hasReturns): ?><p class="muted" data-testid="has-returns">Оформлен возврат — изменить, отменить и удалить накладную нельзя.</p><?php endif; ?>
+      <?php if (\App\Middleware\PermissionMiddleware::can('invoices.create')): ?>
       <form method="POST" action="/invoices/<?= $id ?>/duplicate">
         <?= \App\Helpers\Csrf::field() ?>
         <button type="submit" class="btn btn-secondary btn-full">Дублировать</button>
       </form>
+      <?php endif; ?>
     <?php endif; ?>
     <?php if ($debt > 0 && !empty($invoice['client_id']) && $invoice['status'] !== 'cancelled'): ?>
       <a href="/debts/<?= (int)$invoice['client_id'] ?>" class="btn btn-secondary btn-full">Управление долгом</a>
     <?php endif; ?>
+    <?php if (!$hasReturns): ?>
+    <?php if (\App\Middleware\PermissionMiddleware::can('invoices.delete')): ?>
     <form method="POST" action="/invoices/<?= $id ?>/delete" onsubmit="return confirm('Удалить накладную?')">
       <?= \App\Helpers\Csrf::field() ?>
       <button type="submit" class="btn btn-secondary btn-full">Удалить</button>
     </form>
+    <?php endif; ?>
+    <?php endif; ?>
   </div>
 </div>
 

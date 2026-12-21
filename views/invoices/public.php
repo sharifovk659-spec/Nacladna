@@ -2,6 +2,7 @@
 [$badge, $label] = match ($invoice['status'] ?? '') {
     'paid' => ['badge-paid', 'Оплачено'],
     'partial' => ['badge-partial', 'Частично'],
+    'returned' => ['badge-secondary', 'Возвращено'],
     'cancelled' => ['badge-secondary', 'Отменено'],
     'draft' => ['badge-secondary', 'Черновик'],
     default => ['badge-debt', 'Не оплачено'],

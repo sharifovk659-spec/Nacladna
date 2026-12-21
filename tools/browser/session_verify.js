@@ -111,7 +111,7 @@ function startServer({ port, env, router = 'tools/browser/scratch-router.php', t
 
     // #4 logout
     const logout = await page.request.post(BASE_URL + '/auth/logout', {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content') },
     });
     const logoutJson = await logout.json().catch(() => ({}));
     const cookiesAfterLogout = await ctxMain.cookies(BASE_URL);

@@ -25,7 +25,7 @@ class FinanceController
         $canManage   = PermissionMiddleware::can('finance.manage');
         $canExpenses = PermissionMiddleware::can('expenses.view');
         $canReconcile = PermissionMiddleware::can('finance.reconcile');
-        $canResult   = PermissionMiddleware::can('reports.view');
+        $canResult   = PermissionMiddleware::can('reports.profit.view');
         $flash       = $_SESSION['flash_success'] ?? null;
         unset($_SESSION['flash_success']);
 

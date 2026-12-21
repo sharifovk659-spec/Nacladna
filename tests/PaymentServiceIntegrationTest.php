@@ -310,4 +310,24 @@ class PaymentServiceIntegrationTest extends TestCase
         $computed = bcsub(Calc::normalize((string)$inv['total']), Calc::normalize((string)$inv['debt_amount']), 2);
         $this->assertSame($computed, $sum);
     }
+
+    /** Same key with another amount is a conflict, both from the in-memory cache and from the stored payment. */
+    public function testSameKeyDifferentAmountIsAConflict(): void
+    {
+        $id = $this->createInvoice(self::$companyId, '1000.00');
+        $key = 'amt-' . bin2hex(random_bytes(8));
+        PaymentService::recordPayment(self::$companyId, $id, '300', 'cash', self::$userId, $key);
+        foreach ([false, true] as $reset) {
+            if ($reset) { PaymentService::resetVolatileCache(); }
+            foreach (['400', '200'] as $other) {
+                try {
+                    PaymentService::recordPayment(self::$companyId, $id, $other, 'cash', self::$userId, $key);
+                    $this->fail("replayed with {$other}");
+                } catch (\App\Services\PaymentException $e) {
+                    $this->assertStringContainsString('Idempotency', $e->getMessage());
+                }
+            }
+        }
+        $this->assertSame('700.00', (string)$this->invoice($id)['debt_amount']);
+    }
 }
