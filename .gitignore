@@ -14,7 +14,7 @@ id_rsa.pub
 design-reference/
 
 # Dependencies
-vendor/
+/vendor/
 node_modules/
 tools/browser/node_modules/
 tools/browser/.tls/
