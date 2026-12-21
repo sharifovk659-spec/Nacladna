@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin — SAVFIN WHOLESALE</title>
-<link rel="stylesheet" href="/assets/css/main.css">
+<link rel="stylesheet" href="/assets/css/main.css?v=<?= @filemtime(ROOT_DIR . '/public/assets/css/main.css') ?: time() ?>">
 </head>
 <body>
 <div class="auth-page">
