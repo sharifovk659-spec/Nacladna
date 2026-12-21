@@ -52,7 +52,17 @@ jobs:
             GRANT ALL PRIVILEGES ON nakladna_e2e_scratch.* TO 'savfin_e2e'@'%';"
           printf 'DB_USERNAME=savfin_e2e\nDB_PASSWORD=ci-scratch-only\n' > .e2e-db-credentials
       - run: php bin/migrate.php
+      - name: Start a dev server for HealthTest (HTTP-level checks)
+        run: |
+          printf 'APP_ENV=testing\nAPP_DEBUG=true\nAPP_URL=http://localhost:8000\nDB_HOST=127.0.0.1\nDB_PORT=3308\nDB_DATABASE=nakladna_e2e_scratch\nDB_USERNAME=savfin_e2e\nDB_PASSWORD=ci-scratch-only\n' > .env
+          php -S 127.0.0.1:8000 -t public > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8000/health > /dev/null && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8000/health || (cat server.log; exit 1)
       - run: vendor/bin/phpunit --colors=never
+      - name: Stop the dev server
+        if: always()
+        run: kill "$(cat server.pid)" 2>/dev/null || true; rm -f .env server.pid server.log
       - name: Concurrency (payments, stock)
         run: |
           php bin/test_concurrent_payments.php
