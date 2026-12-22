@@ -301,6 +301,7 @@ $router->post('/admin/promos', [PlatformOpsController::class, 'savePromo']);
 $router->post('/admin/promos/{id}/toggle', [PlatformOpsController::class, 'togglePromo']);
 $router->get('/admin/support', [\App\Controllers\Admin\SupportCenterController::class, 'index']);
 $router->get('/admin/support/poll', [\App\Controllers\Admin\SupportCenterController::class, 'poll']);
+$router->get('/admin/support/unread', [\App\Controllers\Admin\SupportCenterController::class, 'unread']);
 $router->get('/admin/support/file/{id}', [\App\Controllers\Admin\SupportCenterController::class, 'file']);
 $router->post('/admin/support/telegram/{action}', [\App\Controllers\Admin\SupportCenterController::class, 'telegram']);
 $router->get('/admin/support/{id}', [\App\Controllers\Admin\SupportCenterController::class, 'show']);
@@ -322,6 +323,7 @@ $router->post('/admin/maintenance', [PlatformOpsController::class, 'maintenance'
 // Support (tenant side, PHASE 13)
 $router->get('/support', [SupportController::class, 'index']);
 $router->post('/support', [SupportController::class, 'store']);
+$router->get('/support/unread', [SupportController::class, 'unread']);
 $router->get('/support/file/{id}', [SupportController::class, 'file']);
 $router->get('/support/{id}', [SupportController::class, 'show']);
 $router->post('/support/{id}/reply', [SupportController::class, 'reply']);

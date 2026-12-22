@@ -95,6 +95,29 @@ class SupportCenterController extends PlatformController
         Response::json(['list' => $list, 'messages' => $messages, 'status' => $t['status'] ?? '', 'unread' => $unreadTotal, 'newest' => $newest]);
     }
 
+    /** Lightweight JSON for the global sidebar/bell badge and popup on every admin page. Kept cheap: one COUNT. */
+    public function unread(): void
+    {
+        AdminAuthController::requireAdmin('view', false);
+        session_write_close();
+        header('Cache-Control: no-store');
+        $total = SupportService::unreadTotal();
+        $latest = null;
+        $latestId = 0;
+        if ($total > 0) {
+            $db = Database::getInstance();
+            $row = $db->query("SELECT m.id, m.ticket_id, c.name AS company_name, t.contact_name
+                FROM support_messages m JOIN support_tickets t ON t.id = m.ticket_id LEFT JOIN companies c ON c.id = t.company_id
+                WHERE m.author_type = 'tenant' AND m.id > t.admin_read_id ORDER BY m.id DESC LIMIT 1")->fetch();
+            if ($row) {
+                $latestId = (int)$row['id'];
+                $latest = ['ticket_id' => (int)$row['ticket_id'], 'no' => SupportService::number((int)$row['ticket_id']),
+                    'company' => $row['company_name'] ?: ($row['contact_name'] ?: 'Клиент')];
+            }
+        }
+        Response::json(['ok' => true, 'total' => $total, 'latest_id' => $latestId, 'latest' => $latest]);
+    }
+
     private function ticket(int $id): array
     {
         $t = SupportService::find($id);

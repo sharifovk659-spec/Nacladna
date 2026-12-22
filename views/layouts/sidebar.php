@@ -114,6 +114,7 @@ function sb_active(string $path, string $prefix): string
     <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent'): ?>
     <a href="/support" class="nav-item <?= sb_active($sbPath, '/support') ?>">
       <span class="nav-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></span> Поддержка
+      <span class="support-badge" data-support-badge hidden></span>
     </a>
     <?php endif; ?>
     <a href="/profile" class="nav-item <?= sb_active($sbPath, '/profile') ?>">

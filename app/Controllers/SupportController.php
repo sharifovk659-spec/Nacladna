@@ -76,7 +76,16 @@ class SupportController
     {
         $cid = $this->guard();
         $ticket = $this->ticket((int)$id, $cid);
+        SupportService::tenantMarkRead((int)$id, (int)$_SESSION['user_id']);
         $this->render('show', SupportService::number((int)$id), compact('ticket'));
+    }
+
+    /** Lightweight JSON for the bell/menu badge and new-reply popup. Polled, so this must stay cheap. */
+    public function unread(): void
+    {
+        $cid = $this->guard();
+        header('Cache-Control: no-store');
+        Response::json(['ok' => true] + SupportService::tenantUnread($cid, (int)$_SESSION['user_id']));
     }
 
     public function reply(string $id): void

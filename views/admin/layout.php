@@ -42,6 +42,14 @@ button,.btn{font:inherit;font-weight:600;padding:8px 14px;border-radius:9px;bord
 .btn2{background:#fff;color:#142B25;border-color:#cfd8d5}.danger{background:#b42318;border-color:#b42318}button:disabled{opacity:.5;cursor:default}
 form.inline{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#eef1f0;white-space:nowrap}
+.sf-badge{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:#e5484d;color:#fff;font-size:10.5px;font-weight:700;line-height:17px;margin-left:auto}
+.side a .sf-badge{margin-left:auto}
+.bell{position:relative;background:none;border:none;color:#142B25;cursor:pointer;padding:6px;display:inline-flex}
+.bell svg{width:20px;height:20px}
+.bell .sf-badge{position:absolute;top:0;right:0;margin-left:0;box-shadow:0 0 0 2px #fff}
+.sf-toast-wrap{position:fixed;top:14px;right:14px;z-index:10000;display:flex;flex-direction:column;gap:8px;width:340px}
+.sf-toast{background:#fff;border:1px solid #e3e8e6;border-left:4px solid #16845B;border-radius:12px;box-shadow:0 14px 34px -14px rgba(20,43,37,.35);padding:12px 14px;cursor:pointer;text-decoration:none;color:#142B25;display:block}
+.sf-toast b{display:block;font-size:13.5px}.sf-toast span{font-size:12.5px;color:#5b6f69}
 .b-active,.b-confirmed{background:#dcf2e8;color:#0e6242}.b-trial,.b-pending{background:#fff3dc;color:#7a5200}.b-expired,.b-rejected,.b-suspended{background:#fde8e6;color:#8c1c13}
 .msg{padding:10px 14px;border-radius:10px;margin-bottom:12px;background:#dcf2e8;color:#0e6242}.err{background:#fde8e6;color:#8c1c13}
 .bars{display:flex;align-items:flex-end;gap:6px;height:150px}.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0;font-size:10px;color:#5b6f69}.bars i{display:block;width:100%;background:#16845B;border-radius:5px 5px 0 0;min-height:2px}
@@ -52,11 +60,21 @@ form.inline{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8p
 <nav class="side" aria-label="Разделы">
   <div class="brand"><span class="logo" aria-hidden="true">S</span>SAVFIN<small>SUPER ADMIN</small></div>
   <?php foreach ($items as $group => $links): ?><div class="grp"><?= $h($group) ?></div>
-    <?php foreach ($links as [$key, $url, $label]): ?><a href="<?= $url ?>" class="<?= $nav === $key ? 'on' : '' ?>" <?= $nav === $key ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="<?= $ic[$key] ?>"/></svg><?= $label ?></a><?php endforeach; ?>
+    <?php foreach ($links as [$key, $url, $label]): ?><a href="<?= $url ?>" class="<?= $nav === $key ? 'on' : '' ?>" <?= $nav === $key ? 'aria-current="page"' : '' ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="<?= $ic[$key] ?>"/></svg><?= $label ?><?php if ($key === 'support' && AA::can('support')): ?><span class="sf-badge" data-sf-admin-badge hidden></span><?php endif; ?></a><?php endforeach; ?>
   <?php endforeach; ?>
 </nav>
-<div class="top"><span><?= $h($_SESSION['admin_username'] ?? '') ?> · <b><?= $h($_SESSION['admin_role'] ?? '') ?></b></span>
+<div class="top">
+  <?php if (AA::can('support')): ?>
+  <a class="bell" href="/admin/support" title="Поддержка" aria-label="Поддержка" data-sf-admin-bell>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10zM10 21h4"/></svg>
+    <span class="sf-badge" data-sf-admin-badge hidden></span>
+  </a>
+  <?php endif; ?>
+  <span><?= $h($_SESSION['admin_username'] ?? '') ?> · <b><?= $h($_SESSION['admin_role'] ?? '') ?></b></span>
   <form method="POST" action="/admin/logout" style="margin:0"><?= \App\Helpers\Csrf::field() ?><button class="btn btn2" type="submit">Выйти</button></form></div>
+<?php if (AA::can('support')): ?>
+<script src="/assets/js/admin-support-badge.js?v=<?= @filemtime(ROOT_DIR . '/public/assets/js/admin-support-badge.js') ?: time() ?>"></script>
+<?php endif; ?>
 <main>
   <h1><?= $h($title) ?></h1>
   <?php if (!empty($flash)): ?><div class="msg" data-testid="flash"><?= $h($flash) ?></div><?php endif; ?>

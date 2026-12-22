@@ -71,6 +71,9 @@
 <?php endif; ?>
 
 <script src="/assets/js/app.js?v=<?= @filemtime(ROOT_DIR . '/public/assets/js/app.js') ?: time() ?>"></script>
+<?php if ((!isset($hideNav) || !$hideNav) && !empty($_SESSION['company_id']) && !empty($_SESSION['user_id']) && ($_SESSION['company_role'] ?? '') !== 'sales_agent'): ?>
+<script src="/assets/js/support-badge.js?v=<?= @filemtime(ROOT_DIR . '/public/assets/js/support-badge.js') ?: time() ?>"></script>
+<?php endif; ?>
 <?php if (isset($extraJs)): echo $extraJs; endif; ?>
 </body>
 </html>

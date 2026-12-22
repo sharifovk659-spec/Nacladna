@@ -1,9 +1,10 @@
 <header class="top-header">
   <h1 class="page-title"><?= htmlspecialchars($pageTitle ?? 'Главная') ?></h1>
   <div class="header-actions">
-    <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent' && \App\Middleware\PermissionMiddleware::can('subscription.view')): ?>
-    <a href="/subscription" class="notif-btn" title="Подписка" aria-label="Подписка">
+    <?php if (($_SESSION['company_role'] ?? '') !== 'sales_agent'): ?>
+    <a href="/support" class="notif-btn" id="supportBell" data-support-bell title="Поддержка" aria-label="Поддержка">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10zM10 21h4"/></svg>
+      <span class="support-badge support-badge-corner" data-support-badge hidden></span>
     </a>
     <?php endif; ?>
     <a href="/profile" class="avatar-link" title="Профиль" aria-label="Профиль">

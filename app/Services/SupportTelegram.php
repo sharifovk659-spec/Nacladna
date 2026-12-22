@@ -236,4 +236,24 @@ class SupportTelegram
             Logger::error('Support alert failed: ' . $e->getMessage());
         }
     }
+
+    /** A client message in an already-open ticket alerts the connected operators the same way notifyNew does. */
+    public static function notifyReply(int $ticketId): void
+    {
+        if (self::token() === '') { return; }
+        try {
+            $st = Database::getInstance()->prepare(
+                "SELECT l.chat_id FROM support_admin_links l LEFT JOIN platform_admins p ON p.username = l.admin_username
+                 WHERE l.chat_id IS NOT NULL AND ((p.is_active = 1 AND p.role IN ('superadmin','support')) OR (p.username IS NULL AND l.admin_username = ?))");
+            $st->execute([(string)($_ENV['ADMIN_USERNAME'] ?? '')]);
+            $url = self::ticketUrl($ticketId);
+            $public = preg_match('~^https://(?!localhost|127\.)[^/]+\.[a-z]{2,}/~i', $url) === 1;
+            $text = "💬 Паёми нав дар муроҷиати №" . SupportService::number($ticketId) . ($public ? '' : "\n" . $url);
+            foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $chat) {
+                self::send((int)$chat, $text, $public ? ['inline_keyboard' => [[['text' => 'Кушодани муроҷиат', 'url' => $url]]]] : []);
+            }
+        } catch (\Throwable $e) {
+            Logger::error('Support reply alert failed: ' . $e->getMessage());
+        }
+    }
 }

@@ -87,6 +87,12 @@ class SupportService
         // A client message reopens the conversation; an operator reply waits for the client.
         $set = $authorType === 'admin' ? "status='answered', admin_read_id=GREATEST(admin_read_id, {$id})" : "status=IF(status='open','open','in_progress')";
         $db->prepare("UPDATE support_tickets SET {$set}, updated_at = NOW() WHERE id = ?")->execute([$ticketId]);
+        // A reply inside an already-open conversation alerts the connected operator; the opening
+        // message of a new ticket is covered separately by notifyNew (create()/fromLead()).
+        if ($authorType !== 'admin') {
+            $count = (int)$db->query('SELECT COUNT(*) FROM support_messages WHERE ticket_id = ' . (int)$ticketId)->fetchColumn();
+            if ($count > 1) { SupportTelegram::notifyReply($ticketId); }
+        }
         return $id;
     }
 
@@ -161,6 +167,38 @@ class SupportService
     public static function unreadTotal(): int
     {
         return (int)Database::getInstance()->query("SELECT COUNT(*) FROM support_messages m JOIN support_tickets t ON t.id = m.ticket_id WHERE m.author_type = 'tenant' AND m.id > t.admin_read_id")->fetchColumn();
+    }
+
+    /** Per-recipient read marker: a client sees an operator reply as read only once they open it themselves. */
+    public static function tenantMarkRead(int $ticketId, int $userId): void
+    {
+        $db = Database::getInstance();
+        $last = (int)$db->query('SELECT COALESCE(MAX(id),0) FROM support_messages WHERE ticket_id = ' . (int)$ticketId)->fetchColumn();
+        $db->prepare('INSERT INTO support_ticket_reads (ticket_id, user_id, last_read_id) VALUES (?,?,?)
+            ON DUPLICATE KEY UPDATE last_read_id = GREATEST(last_read_id, VALUES(last_read_id))')
+           ->execute([$ticketId, $userId, $last]);
+    }
+
+    /**
+     * Unread operator replies for one CRM user within their active company, plus the most recent one
+     * (for a popup). Own messages never count; isolation across companies is by company_id in the join.
+     */
+    public static function tenantUnread(int $companyId, int $userId): array
+    {
+        $db = Database::getInstance();
+        $st = $db->prepare("SELECT m.id, m.ticket_id, m.body, t.id AS tno
+            FROM support_messages m
+            JOIN support_tickets t ON t.id = m.ticket_id
+            LEFT JOIN support_ticket_reads r ON r.ticket_id = m.ticket_id AND r.user_id = ?
+            WHERE t.company_id = ? AND m.author_type = 'admin' AND m.id > COALESCE(r.last_read_id, 0)
+            ORDER BY m.id DESC");
+        $st->execute([$userId, $companyId]);
+        $rows = $st->fetchAll();
+        if (!$rows) { return ['total' => 0, 'latest_id' => 0, 'latest' => null]; }
+        $top = $rows[0];
+        return ['total' => count($rows), 'latest_id' => (int)$top['id'], 'latest' => [
+            'ticket_id' => (int)$top['ticket_id'], 'no' => self::number((int)$top['ticket_id']), 'preview' => mb_substr((string)$top['body'], 0, 120),
+        ]];
     }
 
     public static function list(?int $companyId = null, string $q = '', string $status = '', array $f = []): array
