@@ -48,7 +48,7 @@ class MfaService
         $code = preg_replace('/\s+/', '', $code);
         if (!preg_match('/^\d{6}$/', (string)$code)) { return null; }
         $current = intdiv($now ?? time(), 30);
-        foreach ([0, -1, 1] as $d) {
+        foreach ([0, -1, 1, -2, 2] as $d) {
             if ($current + $d > $lastStep && hash_equals(self::code($secret, $current + $d), $code)) { return $current + $d; }
         }
         return null;
